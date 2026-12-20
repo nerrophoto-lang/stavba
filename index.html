@@ -50,11 +50,11 @@ nav.tabs button.on{opacity:1;box-shadow:inset 0 3px 0 var(--acc)}
 #queue{background:var(--soft);border-bottom:1px solid var(--line)}
 #queue .wrap{display:flex;gap:12px;align-items:center;justify-content:space-between;padding-top:10px;padding-bottom:10px;flex-wrap:wrap}
 </style>
-<style>header{padding-top:env(safe-area-inset-top)}#settings{background:none;border:0;color:var(--onDeep);opacity:.8;font-size:13px;min-height:44px;text-decoration:underline}
+<style>header{padding-top:env(safe-area-inset-top)}#settings{background:none;border:0;color:var(--onDeep);opacity:.45;padding:0 6px;min-width:36px;min-height:36px;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;cursor:pointer}#settings svg{width:18px;height:18px}#settings:active{opacity:.9}.gbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:-4px 0 10px}.gbar .chips{margin:0}.gnav{display:flex;align-items:center;gap:6px}.gnav button{min-width:44px;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:18px;font-weight:700;cursor:pointer}.gnav button:disabled{opacity:.3}.gnav span{min-width:150px;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}#chMonthBox{touch-action:pan-y;cursor:grab}
 #keyDlg{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px}
 #keyDlg>div{background:var(--bg);color:var(--ink);border-radius:16px;padding:20px;max-width:420px;width:100%}
 #keyDlg h3{font-size:22px;margin-bottom:8px}#keyMsg{color:var(--bad);font-weight:600;min-height:1.2em}</style>
-<header><div class="wrap"><h1>Moje stavba</h1><div style="text-align:end"><div id="sync">Načítám data…</div><button id="settings">Klíč</button></div></div></header>
+<header><div class="wrap"><h1>Moje stavba<button id="settings" aria-label="Nastavení" title=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg></button></h1><div style="text-align:end"><div id="sync">Načítám data…</div></div></div></header>
 <div id="keyDlg" class="hide"><div><h3>Připojení k tabulce</h3><p class="mute">Zadej svůj tajný klíč. Stačí jednou na každém zařízení.</p>
 <label for="keyIn">Tajný klíč</label><input id="keyIn" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="xxxxx-xxxxx-xxxxx-xxxxx-xxxxx">
 <p id="keyMsg"></p><div class="cfoot"><button class="btn" id="keyCancel">Zavřít</button><button class="btn pri" id="keyOk">Uložit</button></div></div></div>
@@ -146,8 +146,9 @@ nav.tabs button.on{opacity:1;box-shadow:inset 0 3px 0 var(--acc)}
 <div class="kpis" id="kpis"></div>
 </div></section>
 <div class="wrap">
-<h2>Náklady a hodiny po měsících</h2>
-<div class="cbox"><canvas id="chMonth"></canvas></div>
+<h2>Náklady a hodiny v čase</h2>
+<div class="gbar"><div class="chips" id="gran"><button class="chip" data-g="y">Rok</button><button class="chip on" data-g="m">Měsíc</button><button class="chip" data-g="w">Týden</button><button class="chip" data-g="d">Den</button></div><div class="gnav"><button id="gPrev" aria-label="Dozadu">‹</button><span id="gRange"></span><button id="gNext" aria-label="Dopředu">›</button></div></div>
+<div class="cbox" id="chMonthBox"><canvas id="chMonth"></canvas></div>
 <h2>Kolik už stavba stojí</h2>
 <div class="cbox"><canvas id="chCum"></canvas></div>
 <div class="two">
@@ -459,9 +460,55 @@ function drawCharts(N,C){
   const css=getComputedStyle(document.documentElement);const ink=css.getPropertyValue('--mute').trim()||'#888',line=css.getPropertyValue('--line').trim()||'#ddd',acc='#ff6a13',dark=css.getPropertyValue('--ink').trim()||'#222';
   const lab=ms.map(mm=>{const[y,m]=mm.split('-');return (+m)+'/'+y.slice(2)});
   Chart.defaults.color=ink;Chart.defaults.font.family='Inter, sans-serif';Chart.defaults.borderColor=line;
-  Object.values(charts).forEach(c=>c.destroy());
-  charts.m=new Chart($('chMonth'),{data:{labels:lab,datasets:[{type:'bar',label:'Náklady (Kč)',data:k,backgroundColor:acc,yAxisID:'y',borderRadius:3},{type:'line',label:'Hodiny práce',data:h,borderColor:dark,backgroundColor:dark,pointRadius:0,tension:.25,yAxisID:'y1'}]},options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top',align:'start'},tooltip:{callbacks:{label:c=>c.dataset.yAxisID==='y'?' '+kc(c.raw):' '+hh(c.raw)}}},scales:{y:{ticks:{callback:v=>v>=1000?(v/1000)+' tis.':v}},y1:{position:'right',grid:{display:false},ticks:{callback:v=>v+' h'}},x:{grid:{display:false},ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:12}}}}});
+  Object.values(charts).forEach(c=>c&&c.destroy());charts={};
+  TL.N=N;TL.C=C;TL.acc=acc;TL.dark=dark;TL.end=null;drawTL();
   charts.c=new Chart($('chCum'),{type:'line',data:{labels:lab,datasets:[{label:'Náklady celkem',data:ck,borderColor:acc,backgroundColor:'rgba(255,106,19,.15)',fill:true,pointRadius:0,tension:.2}]},options:{maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+kc(c.raw)}}},scales:{y:{ticks:{callback:v=>(v/1e6).toLocaleString('cs-CZ')+' mil.'}},x:{grid:{display:false},ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:10}}}}})}
+
+/* ---------- timeline chart (rok / měsíc / týden / den) ---------- */
+const TL={g:'m',end:null,N:[],C:[],win:{y:99,m:24,w:16,d:14}};
+const dUTC=s=>{const[a,b,c]=s.split('-').map(Number);return Date.UTC(a,b-1,c)};
+const isoU=t=>new Date(t).toISOString().slice(0,10);
+const DAY=864e5,DN=['Ne','Po','Út','St','Čt','Pá','So'];
+function tlKey(iso,g){if(g==='y')return iso.slice(0,4);if(g==='m')return iso.slice(0,7);if(g==='d')return iso;const t=dUTC(iso),wd=(new Date(t).getUTCDay()+6)%7;return isoU(t-wd*DAY)}
+function tlBuckets(){const g=TL.g,all=TL.N.concat(TL.C).map(x=>x.datum).filter(Boolean).sort();if(!all.length)return[];
+  const a=tlKey(all[0],g),b=tlKey(all[all.length-1],g),out=[];
+  if(g==='y'){for(let y=+a;y<=+b;y++)out.push(String(y))}
+  else if(g==='m'){let[y,m]=a.split('-').map(Number);const[ey,em]=b.split('-').map(Number);while(y<ey||(y===ey&&m<=em)){out.push(y+'-'+pad(m));if(++m>12){m=1;y++}}}
+  else{const st=g==='w'?7:1;for(let t=dUTC(a);t<=dUTC(b);t+=st*DAY)out.push(isoU(t))}
+  return out}
+function tlLab(k,g){if(g==='y')return k;if(g==='m'){const[y,m]=k.split('-');return(+m)+'/'+y.slice(2)}const d=new Date(dUTC(k));const s=d.getUTCDate()+'. '+(d.getUTCMonth()+1)+'.';return g==='d'?DN[d.getUTCDay()]+' '+s:s}
+function tlTip(k,g){if(g==='y')return 'Rok '+k;if(g==='m'){const[y,m]=k.split('-');return(+m)+'/'+y}if(g==='d')return fmtD(k);return 'Týden od '+fmtD(k)}
+let tlAll=[];
+function drawTL(){
+  const g=TL.g,keys=tlBuckets();tlAll=keys;
+  const kk={},hk={};TL.N.forEach(x=>{const q=tlKey(x.datum,g);kk[q]=(kk[q]||0)+x.castka});TL.C.forEach(x=>{const q=tlKey(x.datum,g);hk[q]=(hk[q]||0)+x.celkem});
+  const win=Math.min(TL.win[g],keys.length)||1;
+  if(TL.end==null||TL.end>keys.length)TL.end=keys.length;
+  if(TL.end<win)TL.end=win;
+  const ks=keys.slice(TL.end-win,TL.end);
+  $('gPrev').disabled=TL.end-win<=0;$('gNext').disabled=TL.end>=keys.length;
+  $('gRange').textContent=ks.length?(ks.length===1?tlTip(ks[0],g):tlTip(ks[0],g).replace(/^Týden od /,'')+' – '+(g==='w'?fmtD(isoU(dUTC(ks[ks.length-1])+6*DAY)):tlTip(ks[ks.length-1],g).replace(/^Rok /,''))):'';
+  $('gran').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));
+  const lab=ks.map(k=>tlLab(k,g)),k=ks.map(q=>kk[q]||0),h=ks.map(q=>Math.round((hk[q]||0)*100)/100);
+  const fine=g==='d'||g==='w'||g==='y';
+  if(charts.m){const c=charts.m;c.data.labels=lab;c.data.datasets[0].data=k;c.data.datasets[1].data=h;c.data.datasets[1].pointRadius=fine?3:0;c.$keys=ks;c.update('none');return}
+  charts.m=new Chart($('chMonth'),{data:{labels:lab,datasets:[{type:'bar',label:'Náklady (Kč)',data:k,backgroundColor:TL.acc,yAxisID:'y',borderRadius:3},{type:'line',label:'Hodiny práce',data:h,borderColor:TL.dark,backgroundColor:TL.dark,pointRadius:fine?3:0,cubicInterpolationMode:'monotone',yAxisID:'y1'}]},options:{maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top',align:'start'},tooltip:{callbacks:{title:it=>it.length?tlTip(charts.m.$keys[it[0].dataIndex],TL.g):'',label:c=>c.dataset.yAxisID==='y'?' '+kc(c.raw):' '+hh(c.raw)}}},scales:{y:{beginAtZero:true,ticks:{callback:v=>v>=1000?(v/1000)+' tis.':v}},y1:{beginAtZero:true,position:'right',grid:{display:false},ticks:{callback:v=>v+' h'}},x:{grid:{display:false},ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:12}}}}});
+  charts.m.$keys=ks}
+function tlShift(n){const win=Math.min(TL.win[TL.g],tlAll.length);TL.end=Math.max(win,Math.min(tlAll.length,(TL.end||tlAll.length)+n));drawTL()}
+$('gPrev').onclick=()=>tlShift(-Math.max(1,Math.round(TL.win[TL.g]/2)));
+$('gNext').onclick=()=>tlShift(Math.max(1,Math.round(TL.win[TL.g]/2)));
+$('gran').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.g===TL.g)return;
+  // zachovat přibližně stejné místo v čase
+  const ks=charts.m&&charts.m.$keys,mid=ks&&ks.length?ks[ks.length-1]:null;
+  TL.g=b.dataset.g;const keys=tlBuckets();let end=keys.length;
+  if(mid){const k2=tlKey(mid.length===4?mid+'-12-31':mid.length===7?mid+'-28':mid,TL.g);const i=keys.indexOf(k2);if(i>=0)end=i+1}
+  TL.end=end;if(charts.m){charts.m.destroy();charts.m=null}drawTL()};
+(()=>{const box=$('chMonthBox');let x0=null,moved=0;
+  box.addEventListener('pointerdown',e=>{x0=e.clientX;moved=0});
+  box.addEventListener('pointermove',e=>{if(x0==null||!charts.m)return;const ks=charts.m.$keys.length||1,step=box.clientWidth/ks,dx=e.clientX-x0,n=Math.trunc(dx/step);if(n){x0+=n*step;moved+=n;tlShift(-n)}});
+  const up=()=>{x0=null};box.addEventListener('pointerup',up);box.addEventListener('pointercancel',up);box.addEventListener('pointerleave',up);
+  box.addEventListener('wheel',e=>{if(Math.abs(e.deltaX)>Math.abs(e.deltaY)&&Math.abs(e.deltaX)>4){e.preventDefault();tlShift(e.deltaX>0?1:-1)}},{passive:false});
+  box.tabIndex=0;box.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')tlShift(-1);if(e.key==='ArrowRight')tlShift(1)})})();
 
 /* ---------- records ---------- */
 let rk='all',rlim=60;
