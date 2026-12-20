@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Moje stavba</title>
+<meta name="description" content="Osobní deník stavby domu svépomocí: zápis nákladů a odpracovaných hodin hlasem nebo textem, s automatickým roztříděním do kategorií a upozorněním na chybějící údaje. Přehled s grafy nákladů a hodin po měsících, podle oblastí stavby a druhu nákladu. Data se ukládají do vlastní Google tabulky. Podobné stavebnímu deníku nebo evidenci nákladů na stavbu.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#23272d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Stavba">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16181b);--ink:light-dark(#17191c,#eceae6);--mute:light-dark(#5d6269,#a4a8ad);--card:light-dark(#f3f1ed,#22252a);--line:light-dark(#dedad3,#33373d);--acc:#ff6a13;--accInk:#1a0d04;--deep:light-dark(#23272d,#0e0f11);--onDeep:#f4f2ee;--ok:light-dark(#1d7a46,#5fd08e);--bad:light-dark(#c2410c,#ff9a5c);--soft:light-dark(#fff1e8,#3a2414)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.08;margin:0}
+h2{font-size:22px;margin:28px 0 12px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+.scroll{overflow-x:auto}
+.mute{color:var(--mute)}.small{font-size:13px}
+.btn{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.chip{min-height:38px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-size:14px}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input,select,textarea{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:16px;width:100%}
+label{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--deep);color:var(--onDeep)}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:14px;padding-bottom:14px}
+header h1{font-size:24px}
+#sync{font-size:13px;opacity:.85;text-align:end}
+#sync b{color:var(--acc)}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--deep);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs button{min-height:60px;border:0;background:none;color:var(--onDeep);opacity:.7;font-weight:600;font-size:15px}
+nav.tabs button.on{opacity:1;box-shadow:inset 0 3px 0 var(--acc)}
+#queue{background:var(--soft);border-bottom:1px solid var(--line)}
+#queue .wrap{display:flex;gap:12px;align-items:center;justify-content:space-between;padding-top:10px;padding-bottom:10px;flex-wrap:wrap}
+</style>
+<style>header{padding-top:env(safe-area-inset-top)}#settings{background:none;border:0;color:var(--onDeep);opacity:.8;font-size:13px;min-height:44px;text-decoration:underline}
+#keyDlg{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px}
+#keyDlg>div{background:var(--bg);color:var(--ink);border-radius:16px;padding:20px;max-width:420px;width:100%}
+#keyDlg h3{font-size:22px;margin-bottom:8px}#keyMsg{color:var(--bad);font-weight:600;min-height:1.2em}</style>
+<header><div class="wrap"><h1>Moje stavba</h1><div style="text-align:end"><div id="sync">Načítám data…</div><button id="settings">Klíč</button></div></div></header>
+<div id="keyDlg" class="hide"><div><h3>Připojení k tabulce</h3><p class="mute">Zadej svůj tajný klíč. Stačí jednou na každém zařízení.</p>
+<label for="keyIn">Tajný klíč</label><input id="keyIn" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="xxxxx-xxxxx-xxxxx-xxxxx-xxxxx">
+<p id="keyMsg"></p><div class="cfoot"><button class="btn" id="keyCancel">Zavřít</button><button class="btn pri" id="keyOk">Uložit</button></div></div></div>
+<div id="queue" class="hide"><div class="wrap"><span id="qtxt"></span><button class="btn" id="qsend">Odeslat teď</button></div></div>
+
+<style>
+.say{background:var(--deep);color:var(--onDeep);padding:18px 0 24px}
+.say h2{color:var(--onDeep);margin:0 0 6px;font-size:30px}
+.say p{margin:0 0 14px;opacity:.85;max-width:62ch}
+.say textarea{min-height:120px;background:#ffffff;color:#17191c;border:0;font-size:17px;resize:vertical}
+.sayrow{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
+.sayrow .btn{flex:1 1 auto}
+#mic{flex:0 0 auto;width:56px;padding:0;font-size:22px;background:#2f343b;border-color:#3d434b;color:var(--onDeep)}
+#mic.live{background:var(--acc);color:var(--accInk)}
+.examples{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.examples button{background:transparent;color:var(--onDeep);border:1px solid #4a5058}
+.timer{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;padding:12px 14px;border-radius:14px;background:#2a2f35}
+.timer b{font-family:Archivo,sans-serif;font-size:26px;font-variant-numeric:tabular-nums}
+#aiNote{font-size:13px;opacity:.75;margin-top:8px}
+</style>
+<main id="v-zapis">
+<section class="say"><div class="wrap">
+<h2>Co se dnes dělo?</h2>
+<p>Řekni nebo napiš to vlastními slovy – třeba víc věcí najednou. Aplikace to roztřídí a upozorní, co chybí.</p>
+<textarea id="txt" placeholder="Dnes od osmi do půl jedné omítky v kuchyni s Kubou. Koupil jsem 3 pytle Rotbandu za 1 260 Kč."></textarea>
+<div class="sayrow">
+<button class="btn hide" id="mic" title="Diktovat" aria-label="Diktovat">🎙</button>
+<button class="btn pri" id="parse">Roztřídit</button>
+<button class="btn" id="manualCost">+ Náklad ručně</button>
+<button class="btn" id="manualTime">+ Čas ručně</button>
+</div>
+<div id="aiNote"></div>
+<div class="examples" id="ex"></div>
+<div class="timer"><span>Stopky na stavbě</span><b id="tclock">–</b><button class="btn" id="tbtn">Přijel jsem</button><span class="small" id="tinfo"></span></div>
+</div></section>
+
+<style>
+#drafts .wrap{padding-top:8px}
+.card{background:var(--card);border-radius:16px;padding:16px;margin:14px 0;border:1px solid var(--line)}
+.card.bad{border-color:var(--bad)}
+.chead{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.chead h3{font-size:20px}
+.miss{background:var(--soft);color:var(--bad);border-radius:10px;padding:8px 12px;font-weight:600;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+.full{grid-column:1/-1}
+.f.err input,.f.err select{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.tpick{display:flex;align-items:center;gap:6px}
+.tpick input{text-align:center;font-family:Archivo,sans-serif;font-size:22px;font-variant-numeric:tabular-nums}
+.tpick button{touch-action:manipulation;user-select:none;flex:0 0 52px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:700}
+.times{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px 20px}
+.dur{font-weight:700;color:var(--acc);font-size:15px;margin-top:6px}
+.ppl{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.ppl select,.ppl input{flex:1}
+.step{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+.step button{width:40px;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:700}
+.step span{width:28px;text-align:center;font-weight:700}
+.cfoot{display:flex;gap:10px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.saved{color:var(--ok);font-weight:600}
+</style>
+<section id="drafts"><div class="wrap"><div id="dlist"></div>
+<div class="cfoot hide" id="allfoot"><button class="btn pri" id="saveAll">Uložit vše</button></div></div></section>
+</main>
+
+<style>
+.hero{background:var(--deep);color:var(--onDeep);padding:18px 0 22px}
+.hero h2{color:var(--onDeep);margin:0 0 14px;font-size:28px;max-width:30ch}
+.years{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+.years .chip{background:transparent;color:var(--onDeep);border-color:#4a5058}
+.years .chip.on{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:14px}
+.kpi span{display:block;font-size:13px;opacity:.75}
+.kpi b{font-family:Archivo,sans-serif;font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums}
+.kpi i{display:block;font-style:normal;font-size:13px;color:var(--acc)}
+.cbox{position:relative;height:280px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:0 28px}
+.bars .row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,2fr) auto;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.bars .tr{height:14px;background:var(--card);border-radius:7px;overflow:hidden}
+.bars .tr div{height:100%;background:var(--acc);border-radius:7px}
+.bars .tr.alt div{background:var(--ink)}
+.bars .v{font-variant-numeric:tabular-nums;font-weight:600;text-align:end;white-space:nowrap}
+.top li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.top ol{padding:0;margin:0;list-style:none}
+</style>
+<main id="v-prehled" class="hide">
+<section class="hero"><div class="wrap">
+<h2 id="finding">Přehled stavby</h2>
+<div class="years" id="years"></div>
+<div class="kpis" id="kpis"></div>
+</div></section>
+<div class="wrap">
+<h2>Náklady a hodiny po měsících</h2>
+<div class="cbox"><canvas id="chMonth"></canvas></div>
+<h2>Kolik už stavba stojí</h2>
+<div class="cbox"><canvas id="chCum"></canvas></div>
+<div class="two">
+<div><h2>Peníze podle oblasti</h2><div class="bars" id="bOblK"></div></div>
+<div><h2>Tvoje hodiny podle oblasti</h2><div class="bars" id="bOblH"></div></div>
+<div><h2>Druh nákladu</h2><div class="bars" id="bDruh"></div></div>
+<div><h2>Na co padl čas</h2><div class="bars" id="bTyp"></div>
+<h2>Kdo pracoval</h2><div class="bars" id="bLide"></div></div>
+</div>
+<h2>Největší výdaje</h2><div class="top"><ol id="top"></ol></div>
+<p class="small mute">Oblasti a druhy nákladů jsou kategorie z tvé tabulky. Hodiny = (odjezd − příjezd) × počet lidí.</p>
+</div>
+</main>
+
+<style>
+.flt{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+.flt input{flex:1 1 220px}
+.rec{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.rec .d{font-size:13px;color:var(--mute);white-space:nowrap}
+.rec .t{font-weight:600}
+.rec .n{grid-column:2/4;font-size:14px;color:var(--mute)}
+.rec .a{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+</style>
+<main id="v-zaznamy" class="hide"><div class="wrap">
+<h2>Záznamy</h2>
+<div class="flt"><input id="q" placeholder="Hledat v poznámkách, průbězích…" aria-label="Hledat"><button class="chip on" data-k="all">Vše</button><button class="chip" data-k="n">Náklady</button><button class="chip" data-k="c">Čas</button></div>
+<div id="rlist"></div><button class="btn hide" id="more" style="width:100%;margin:16px 0">Zobrazit další</button>
+</div></main>
+
+<nav class="tabs"><button data-v="zapis" class="on">Zapsat</button><button data-v="prehled">Přehled</button><button data-v="zaznamy">Záznamy</button></nav>
+<script>window.__K={"etapy": ["Příprava stavby", "Základy a deska", "Hrubá stavba", "Rozvody a instalace", "Přípojky", "Dokončení stavby", "Stěhování a kolaudace", "Vybavení domu", "Ostatní", "Venkovní úpravy a zahrada"], "katalog": {"Příprava stavby": ["Literatura", "Kácení dřevin", "Srovnání pozemku", "Úklid", "Zřízení věcného břemene", "Koupě pozemku", "Výkopové práce", "Kamerový systém", "stavební řízení", "bouda na nářadí", "stavební materiál a nářadí", "provizorní oplocení", "dfh"], "Základy a deska": ["Materiál do základů", "Ošetřování betonu", "Platba za praci", "Čištění", "Zateplení základů", "Odvodnění domu", "zaměření domu", "zemní práce", "příprava a betonování základových pásů", "ztracené bednění", "příprava a betonování desky", "navážení makadamu"], "Hrubá stavba": ["Bednění věnce", "Tvorba železa do věnce", "Betonování věnce", "Demontáž bednění", "Zdění štítu", "Lepení polystyren základy", "Stavba střechy", "Okna dveře", "Odvodnění kolem domu", "Zateplení Podlahy", "hydroizolace", "založení stavby", "zdění obvodových a nosných zdí", "příprava a betonování stropu", "zdění podkroví, betonování věnce a štíty", "komín", "krov", "střešní krytina", "střešní okna a klempířské prvky", "betonové schodiště", "příprava na zimu", "zdění příček"], "Rozvody a instalace": ["Vzduchotechnika", "elektroinstalace", "voda a odpady", "rozvod plynu", "topení", "TV, telefon, internet, zabezpečovací systémy"], "Přípojky": ["Dokumenty", "elektřina", "kanalizace a ČOV", "voda", "plyn"], "Dokončení stavby": ["Voda a topení", "zateplení podkroví", "okna a dveře", "garážová vrata", "omítky a štuky", "podlahové topení a radiátory", "betonování, lití podlahy", "obklady, dlažby", "zařízení koupelny a WC", "parapety", "krb", "sádrokartony", "malování, tapety", "podlahy, koberce", "zásuvky, vypínače a osvětlení", "interiérové dveře a zárubně", "schodiště", "žaluzie, rolety, závěsy", "fasáda", "solární systémy"], "Stěhování a kolaudace": ["kolaudace", "stěhování", "změna trvalého bydliště", "přehled nákladů"], "Vybavení domu": ["kuchyně", "obývací pokoj", "ložnice", "dětský pokoj", "pracovna", "chodba", "šatna", "technická místnost"], "Ostatní": ["Dokumenty", "Nářadí, stroje (pronájem)", "Ostatní", "Materiál", "Platba za práci Kuba", "Dluhy", "Domos"], "Venkovní úpravy a zahrada": ["pergola, terasa", "oplocení", "bazén, vířivá vana", "dlažby a chodníky"]}, "oblastMap": {"Ostatní|Nářadí, stroje (pronájem)": "Zázemí a provoz stavby", "Dokončení stavby|obklady, dlažby": "Obklady a dlažby", "Rozvody a instalace|elektroinstalace": "Elektroinstalace", "Rozvody a instalace|Vzduchotechnika": "Vzduchotechnika", "Dokončení stavby|omítky a štuky": "Omítky, sádrokarton a malování", "Ostatní|Materiál": "Omítky, sádrokarton a malování", "Rozvody a instalace|voda a odpady": "Topení, voda a odpady (TČ a rozvody)", "Dokončení stavby|Voda a topení": "Topení, voda a odpady (TČ a rozvody)", "Dokončení stavby|podlahové topení a radiátory": "Podlahy a podlahové topení", "Dokončení stavby|betonování, lití podlahy": "Podlahy a podlahové topení", "Rozvody a instalace|topení": "Podlahy a podlahové topení", "Dokončení stavby|sádrokartony": "Omítky, sádrokarton a malování", "Přípojky|elektřina": "Přípojky a sítě", "Hrubá stavba|Stavba střechy": "Střecha a zateplení podkroví", "Základy a deska|zemní práce": "Zemní práce", "Základy a deska|Odvodnění domu": "Izolace spodní stavby a odvodnění", "Hrubá stavba|Odvodnění kolem domu": "Izolace spodní stavby a odvodnění", "Přípojky|voda": "Přípojky a sítě", "Přípojky|kanalizace a ČOV": "Přípojky a sítě", "Hrubá stavba|Lepení polystyren základy": "Izolace spodní stavby a odvodnění", "Hrubá stavba|střešní krytina": "Střecha a zateplení podkroví", "Vybavení domu|technická místnost": "Topení, voda a odpady (TČ a rozvody)", "Hrubá stavba|zdění příček": "Zdivo", "Hrubá stavba|Bednění věnce": "Věnce a stropy", "Hrubá stavba|Okna dveře": "Okna, dveře a stínění", "Hrubá stavba|hydroizolace": "Izolace spodní stavby a odvodnění", "Ostatní|Domos": "Okna, dveře a stínění", "Hrubá stavba|Zdění štítu": "Zdivo", "Hrubá stavba|zdění podkroví, betonování věnce a štíty": "Zdivo", "Hrubá stavba|Betonování věnce": "Věnce a stropy", "Ostatní|Platba za práci Kuba": "Věnce a stropy", "Příprava stavby|Kamerový systém": "Zázemí a provoz stavby", "Hrubá stavba|zdění obvodových a nosných zdí": "Zdivo", "Příprava stavby|Koupě pozemku": "Pozemek a financování", "Ostatní|Dokumenty": "Pozemek a financování", "Základy a deska|Zateplení základů": "Izolace spodní stavby a odvodnění", "Ostatní|Ostatní": "Zázemí a provoz stavby", "Základy a deska|příprava a betonování desky": "Základy a deska", "Příprava stavby|Zřízení věcného břemene": "Pozemek a financování", "Základy a deska|příprava a betonování základových pásů": "Základy a deska", "Základy a deska|ztracené bednění": "Základy a deska", "Základy a deska|Platba za praci": "Základy a deska", "Příprava stavby|bouda na nářadí": "Zázemí a provoz stavby", "Základy a deska|zaměření domu": "Projekt, povolení a úřady", "Příprava stavby|stavební materiál a nářadí": "Zázemí a provoz stavby", "Příprava stavby|Kácení dřevin": "Zemní práce", "Příprava stavby|stavební řízení": "Projekt, povolení a úřady", "Příprava stavby|Výkopové práce": "Zemní práce", "Venkovní úpravy a zahrada|oplocení": "Venkovní úpravy", "Příprava stavby|Literatura": "Projekt, povolení a úřady", "Dokončení stavby|zateplení podkroví": "Střecha a zateplení podkroví", "Příprava stavby|Úklid": "Zázemí a provoz stavby", "Hrubá stavba|Zateplení Podlahy": "Podlahy a podlahové topení", "Hrubá stavba|příprava na zimu": "Zázemí a provoz stavby", "Hrubá stavba|Demontáž bednění": "Věnce a stropy", "Hrubá stavba|Tvorba železa do věnce": "Věnce a stropy", "Hrubá stavba|založení stavby": "Zdivo", "Základy a deska|Čištění": "Základy a deska", "Základy a deska|Ošetřování betonu": "Základy a deska", "Příprava stavby|Srovnání pozemku": "Zemní práce", "Příprava stavby|provizorní oplocení": null, "Příprava stavby|dfh": null, "Základy a deska|Materiál do základů": null, "Základy a deska|navážení makadamu": null, "Hrubá stavba|příprava a betonování stropu": null, "Hrubá stavba|komín": null, "Hrubá stavba|krov": null, "Hrubá stavba|střešní okna a klempířské prvky": null, "Hrubá stavba|betonové schodiště": null, "Rozvody a instalace|rozvod plynu": null, "Rozvody a instalace|TV, telefon, internet, zabezpečovací systémy": null, "Přípojky|Dokumenty": null, "Přípojky|plyn": null, "Dokončení stavby|okna a dveře": null, "Dokončení stavby|garážová vrata": null, "Dokončení stavby|zařízení koupelny a WC": null, "Dokončení stavby|parapety": null, "Dokončení stavby|krb": null, "Dokončení stavby|malování, tapety": null, "Dokončení stavby|podlahy, koberce": null, "Dokončení stavby|zásuvky, vypínače a osvětlení": null, "Dokončení stavby|interiérové dveře a zárubně": null, "Dokončení stavby|schodiště": null, "Dokončení stavby|žaluzie, rolety, závěsy": null, "Dokončení stavby|fasáda": null, "Dokončení stavby|solární systémy": null, "Stěhování a kolaudace|kolaudace": null, "Stěhování a kolaudace|stěhování": null, "Stěhování a kolaudace|změna trvalého bydliště": null, "Stěhování a kolaudace|přehled nákladů": null, "Vybavení domu|kuchyně": null, "Vybavení domu|obývací pokoj": null, "Vybavení domu|ložnice": null, "Vybavení domu|dětský pokoj": null, "Vybavení domu|pracovna": null, "Vybavení domu|chodba": null, "Vybavení domu|šatna": null, "Ostatní|Dluhy": null, "Venkovní úpravy a zahrada|pergola, terasa": null, "Venkovní úpravy a zahrada|bazén, vířivá vana": null, "Venkovní úpravy a zahrada|dlažby a chodníky": null}, "oblasti": ["Pozemek a financování", "Projekt, povolení a úřady", "Přípojky a sítě", "Zemní práce", "Základy a deska", "Izolace spodní stavby a odvodnění", "Zdivo", "Věnce a stropy", "Střecha a zateplení podkroví", "Okna, dveře a stínění", "Elektroinstalace", "Topení, voda a odpady (TČ a rozvody)", "Vzduchotechnika", "Podlahy a podlahové topení", "Omítky, sádrokarton a malování", "Obklady a dlažby", "Zázemí a provoz stavby", "Nářadí a stroje (obecně)", "Venkovní úpravy", "Neurčeno"], "druhy": ["Materiál", "Technologie, výrobky a zařízení", "Nářadí a stroje (koupě)", "Půjčovné (stroje, auto, bednění)", "Práce a služby", "Doprava", "Pohonné hmoty a plyn", "Úřady, katastr a poplatky", "Financování a pojištění", "Pozemek", "Ochranné pomůcky", "Neurčeno"], "typy": ["Stavební práce", "Úklid a příprava pracoviště", "Voda, počasí a ochrana stavby", "Nákupy, doprava a logistika", "Měření a příprava"], "lide": ["Tomáš Závěta", "Bonbon", "Jakub", "Kubík"]};</script>
+<script src="chart.umd.js"></script>
+<script>
+{
+const K=window.__K;
+const API='https://script.google.com/macros/s/AKfycbyDxkcOi-MIJJdpOXfZ007J9uM2g-2bxtZaxrfwBi64VVxMrhbZP2gCnlvfrWZ5iEef/exec';
+const getKey=()=>{try{return localStorage.getItem('stavba-key')||''}catch(e){return ''}};
+async function api(method,payload){const key=getKey();if(!key){askKey();throw new Error('nokey')}
+  const r=method==='GET'?await fetch(API+'?key='+encodeURIComponent(key),{redirect:'follow'}):await fetch(API,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key,...payload})});
+  const j=await r.json();if(!j.ok){if(j.error==='unauthorized')askKey('Klíč nesedí – zkontroluj ho.');throw new Error(j.error||'chyba')}return j}
+const gs=(fn,...a)=>fn==='getData'?api('GET'):api('POST',{items:a[0]}).then(j=>j.saved);
+const ME='Tomáš Závěta';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>iso(new Date());
+const fmtD=s=>{if(!s)return'';const[y,m,d]=s.split('-');return (+d)+'. '+(+m)+'. '+y};
+const kc=n=>Math.round(n).toLocaleString('cs-CZ')+' Kč';
+const hh=n=>(Math.round(n*10)/10).toLocaleString('cs-CZ')+' h';
+const num=s=>{if(typeof s==='number')return s;const v=parseFloat(String(s??'').replace(/[\s\u00a0\u202f]/g,'').replace(',','.'));return isNaN(v)?0:v};
+const pDate=s=>{s=String(s||'').trim();let m;if(m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))return m[1]+'-'+pad(m[2])+'-'+pad(m[3]);if(m=s.match(/^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/))return m[3]+'-'+pad(m[2])+'-'+pad(m[1]);return ''};
+const tMin=t=>{const m=String(t||'').match(/^(\d{1,2}):(\d{2})/);return m?(+m[1])*60+(+m[2]):null};
+const mTime=m=>{m=((m%1440)+1440)%1440;return Math.floor(m/60)+':'+pad(m%60)};
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+
+let D={n:[],c:[]};
+let drafts=[];
+const sample=null;
+
+/* ---------- key ---------- */
+function askKey(msg){const d=$('keyDlg');d.classList.remove('hide');$('keyMsg').textContent=msg||'';$('keyIn').value=getKey();$('keyIn').focus()}
+$('keyOk').onclick=()=>{const v=$('keyIn').value.trim().toLowerCase().replace(/\s+/g,'');if(!v)return;try{localStorage.setItem('stavba-key',v)}catch(e){}$('keyDlg').classList.add('hide');load();flush(true)};
+$('keyCancel').onclick=()=>$('keyDlg').classList.add('hide');
+$('settings').onclick=()=>askKey();
+/* ---------- data ---------- */
+function parseN(rows){return rows.filter(r=>r&&r[0]).map(r=>({id:+num(r[0]),datum:pDate(r[1]),etapa:r[3]||'',prubeh:r[4]||'',castka:num(r[5]),oblast:r[6]||'Neurčeno',druh:r[7]||'',poznamka:r[8]||''}))}
+function parseC(rows){return rows.filter(r=>r&&r[0]).map(r=>({id:+num(r[0]),datum:pDate(r[1]),etapa:r[3]||'',prubeh:r[4]||'',prijezd:r[5]||'',odjezd:r[6]||'',lide:num(r[8])||1,celkem:num(r[9]),stavebnici:r[10]||'',oblast:r[11]||'Neurčeno',typ:r[12]||'',poznamka:r[13]||''}))}
+const cached=ls.get('stavba-data',null);
+if(cached){D=cached.D;setSync('Uloženo v telefonu z '+cached.at)}
+function setSync(t,warn){$('sync').innerHTML=warn?'<b>'+esc(t)+'</b>':esc(t)}
+async function load(){
+  if(navigator.onLine===false){setSync(cached?'Bez připojení – data z '+cached.at:'Bez připojení',true);return}
+  try{setSync('Načítám z Google tabulky…');
+    const r=await gs('getData');
+    D={n:parseN(r.n),c:parseC(r.c)};queue.forEach(local);
+    const at=new Date().toLocaleString('cs-CZ',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'});
+    ls.set('stavba-data',{D,at});setSync('Aktuální · '+at);renderAll();
+  }catch(e){setSync('Tabulku se nepodařilo načíst'+(cached?' – zobrazuji data z '+cached.at:''),true)}
+}
+
+/* ---------- local parser (works offline) ---------- */
+const NW={jedna:1,jedne:1,jednu:1,jedny:1,dve:2,dvou:2,tri:3,trech:3,ctyri:4,ctyrech:4,pet:5,peti:5,sest:6,sesti:6,sedm:7,sedmi:7,osm:8,osmi:8,devet:9,deviti:9,deset:10,deseti:10,jedenact:11,jedenacti:11,dvanact:12,dvanacti:12,trinact:13,trinacti:13,ctrnact:14,ctrnacti:14,patnact:15,patnacti:15,sestnact:16,sestnacti:16,sedmnact:17,sedmnacti:17,osmnact:18,osmnacti:18,devatenact:19,devatenacti:19,dvacet:20,dvaceti:20,jedne_:1};
+const ORD={prvni:1,druhe:2,treti:3,ctvrte:4,pate:5,seste:6,sedme:7,osme:8,devate:9,desate:10,jedenacte:11,dvanacte:12,trinacte:13,ctrnacte:14,patnacte:15,sestnacte:16,sedmnacte:17,osmnacte:18,devatenacte:19,dvacate:20};
+function hourWord(w){w=norm(w);if(/^\d{1,2}$/.test(w))return +w;return NW[w]??ORD[w]??null}
+function timeFrom(s){ // returns minutes or null
+  s=norm(s).trim();let m;
+  if(m=s.match(/^(\d{1,2})[:.](\d{2})$/))return (+m[1])*60+(+m[2]);
+  if(m=s.match(/^pul\s+(\S+)/)){const h=hourWord(m[1]);return h!=null?(h-1)*60+30:null}
+  if(m=s.match(/^tri\s*ctvrte?\s+na\s+(\S+)/)){const h=hourWord(m[1]);return h!=null?(h-1)*60+45:null}
+  if(m=s.match(/^ctvrt\s+na\s+(\S+)/)){const h=hourWord(m[1]);return h!=null?(h-1)*60+15:null}
+  if(m=s.match(/^(\S+)(?:\s+hodin)?$/)){const h=hourWord(m[1]);return h!=null?h*60:null}
+  return null}
+function fixPM(a,b){ // 8 do 2 -> 14
+  if(a!=null&&b!=null&&b<=a&&b<13*60&&b+720>a)b+=720;return [a,b]}
+function localParse(text){
+  const t=norm(text);const out=[];
+  // date
+  let datum='';const now=new Date();
+  if(/\bpredevcirem\b/.test(t)){const d=new Date(now);d.setDate(d.getDate()-2);datum=iso(d)}
+  else if(/\bvcera\b/.test(t)){const d=new Date(now);d.setDate(d.getDate()-1);datum=iso(d)}
+  else if(/\bdnes\b|\bdneska\b/.test(t))datum=today();
+  let m=t.match(/\b(\d{1,2})\.\s*(\d{1,2})\.(?:\s*(\d{4}))?/);
+  if(m)datum=(m[3]||now.getFullYear())+'-'+pad(m[2])+'-'+pad(m[1]);
+  const WD=['nedele','pondeli','utery','stredu','ctvrtek','patek','sobotu'];
+  WD.forEach((w,i)=>{if(!m&&new RegExp('\\bv(e)? '+w).test(t)){const d=new Date(now);let k=(d.getDay()-i+7)%7||7;d.setDate(d.getDate()-k);datum=iso(d)}});
+  // times
+  const tw='(\\d{1,2}[:.]\\d{2}|pul\\s+\\S+|ctvrt\\s+na\\s+\\S+|tri\\s*ctvrte?\\s+na\\s+\\S+|\\S+)';
+  let a=null,b=null;const tm=t.match(new RegExp('\\bod\\s+'+tw+'(?:\\s+hodin)?\\s+(?:do|az)\\s+'+tw));
+  if(tm){a=timeFrom(tm[1]);b=timeFrom(tm[2]);[a,b]=fixPM(a,b)}
+  // amount
+  let castka=null;const am=text.match(/(\d[\d\s\u00a0]*(?:[.,]\d+)?)\s*(?:kč|kc|korun|,-)/i);
+  if(am)castka=num(am[1]);
+  // people
+  const lide=[{jmeno:ME,pocet:1}];
+  K.lide.filter(x=>x!==ME).forEach(n=>{const r=norm(n).slice(0,4);if(new RegExp('\\b(s|se|a)\\s+'+r).test(t)||new RegExp('\\b'+r).test(t))lide.push({jmeno:n,pocet:1})});
+  if(/\bkub[aou]\b|\bkubou\b/.test(t)&&!lide.some(x=>/Kub|Jakub/.test(x.jmeno)))lide.push({jmeno:'Jakub',pocet:1});
+  // průběh
+  const pr=guessPrubeh(t);
+  const base={datum,etapa:pr?.etapa||'',prubeh:pr?.prubeh||'',poznamka:text.trim()};
+  if(tm)out.push(mkTime({...base,prijezd:a!=null?mTime(a):'',odjezd:b!=null?mTime(b):'',stavebnici:lide}));
+  if(castka!=null)out.push(mkCost({...base,castka}));
+  if(!out.length)out.push(/kc|korun|koupil|zaplatil|nakoupil|faktur/.test(t)?mkCost(base):mkTime({...base,stavebnici:lide}));
+  return out}
+const KW=[['rotband','Dokončení stavby','omítky a štuky'],['omit','Dokončení stavby','omítky a štuky'],['stuk','Dokončení stavby','omítky a štuky'],['sadrokart','Dokončení stavby','sádrokartony'],['sdk','Dokončení stavby','sádrokartony'],['obklad','Dokončení stavby','obklady, dlažby'],['dlazb','Dokončení stavby','obklady, dlažby'],['dlazd','Dokončení stavby','obklady, dlažby'],['malov','Dokončení stavby','malování, tapety'],['elektr','Rozvody a instalace','elektroinstalace'],['kabel','Rozvody a instalace','elektroinstalace'],['podlahov','Dokončení stavby','podlahové topení a radiátory'],['potěr','Dokončení stavby','betonování, lití podlahy'],['poter','Dokončení stavby','betonování, lití podlahy'],['estrich','Dokončení stavby','betonování, lití podlahy'],['topen','Rozvody a instalace','topení'],['odpad','Rozvody a instalace','voda a odpady'],['vzducho','Rozvody a instalace','Vzduchotechnika'],['rekuper','Rozvody a instalace','Vzduchotechnika'],['strech','Hrubá stavba','Stavba střechy'],['krov','Hrubá stavba','krov'],['prick','Hrubá stavba','zdění příček'],['zdeni','Hrubá stavba','zdění obvodových a nosných zdí'],['venec','Hrubá stavba','Betonování věnce'],['vatou','Dokončení stavby','zateplení podkroví'],['minerál','Dokončení stavby','zateplení podkroví'],['fasad','Dokončení stavby','fasáda'],['okn','Hrubá stavba','Okna dveře'],['nafta','Ostatní','Nářadí, stroje (pronájem)'],['naradi','Ostatní','Nářadí, stroje (pronájem)'],['uklid','Příprava stavby','Úklid'],['plot','Venkovní úpravy a zahrada','oplocení']];
+function guessPrubeh(t){
+  for(const e of K.etapy)for(const p of K.katalog[e]){const n=norm(p);if(n.length>4&&t.includes(n))return{etapa:e,prubeh:p}}
+  for(const[k,e,p]of KW)if(t.includes(norm(k)))return{etapa:e,prubeh:p};
+  return null}
+const ETD={'Příprava stavby':'Zázemí a provoz stavby','Základy a deska':'Základy a deska','Hrubá stavba':'Zdivo','Rozvody a instalace':'Topení, voda a odpady (TČ a rozvody)','Přípojky':'Přípojky a sítě','Dokončení stavby':'Omítky, sádrokarton a malování','Stěhování a kolaudace':'Projekt, povolení a úřady','Vybavení domu':'Neurčeno','Ostatní':'Zázemí a provoz stavby','Venkovní úpravy a zahrada':'Venkovní úpravy'};
+const PRD=[['okna','Okna, dveře a stínění'],['dver','Okna, dveře a stínění'],['zaluz','Okna, dveře a stínění'],['vrata','Okna, dveře a stínění'],['strech','Střecha a zateplení podkroví'],['krov','Střecha a zateplení podkroví'],['komin','Zdivo'],['podkrov','Střecha a zateplení podkroví'],['zasuv','Elektroinstalace'],['tv,','Elektroinstalace'],['koupel','Topení, voda a odpady (TČ a rozvody)'],['plyn','Topení, voda a odpady (TČ a rozvody)'],['dlaz','Obklady a dlažby'],['podlah','Podlahy a podlahové topení'],['schod','Zdivo'],['fasad','Omítky, sádrokarton a malování'],['malov','Omítky, sádrokarton a malování'],['solar','Elektroinstalace']];
+function oblastFor(e,p){const v=K.oblastMap[e+'|'+p];if(v)return v;const n=norm(p);for(const[k,o]of PRD)if(n.includes(k))return o;return ETD[e]||'Neurčeno'}
+let uid=1;
+function mkCost(o){return fill({kind:'n',id:uid++,datum:'',etapa:'',prubeh:'',castka:null,oblast:'',druh:'Materiál',poznamka:'',...o})}
+function mkTime(o){return fill({kind:'c',id:uid++,datum:'',etapa:'',prubeh:'',prijezd:'',odjezd:'',stavebnici:[{jmeno:ME,pocet:1}],oblast:'',typ:'Stavební práce',poznamka:'',...o})}
+function fill(d){if(!d.oblast&&d.etapa&&d.prubeh)d.oblast=oblastFor(d.etapa,d.prubeh);return d}
+
+/* ---------- AI parser ---------- */
+async function aiParse(text){
+  const prompt=`Jsi pomocník pro deník stavby rodinného domu svépomocí. Rozděl text uživatele na záznamy. Dnes je ${today()} (${new Date().toLocaleDateString('cs-CZ',{weekday:'long'})}).
+Záznam je buď "n" (náklad – peníze) nebo "c" (čas strávený prací na stavbě). Jedna věta může obsahovat obojí; pak vrať dva záznamy.
+Pravidla:
+- Nikdy si nevymýšlej. Co uživatel neřekl, nech prázdné ("" nebo null) a dej název pole do "chybi".
+- datum ve formátu YYYY-MM-DD; "dnes", "včera", dny v týdnu přepočítej od dneška.
+- časy prijezd/odjezd ve formátu H:MM (24 h). "půl jedné" odpoledne = 12:30, "od osmi do dvou" = 8:00–14:00.
+- castka je číslo v Kč bez mezer.
+- stavebnici: pole {jmeno,pocet}. Uživatel je "${ME}" (já, sám). Známí lidé: ${K.lide.join(', ')}; Kuba = Jakub. Jiná jména přidej, jak zazněla.
+- etapa a prubeh vyber přesně z katalogu (etapa: [průběhy]): ${JSON.stringify(K.katalog)}
+- oblast vyber z: ${K.oblasti.join(' | ')}
+- u nákladu druh z: ${K.druhy.join(' | ')}
+- u času typ z: ${K.typy.join(' | ')}
+- poznamka: stručně a věcně, co se dělalo nebo koupilo, česky, vlastními slovy uživatele.
+- chybi: pole s názvy chybějících povinných polí. Povinné: n → datum, etapa, prubeh, castka; c → datum, etapa, prubeh, prijezd, odjezd.
+Vrať jen JSON: {"zaznamy":[{"kind":"n"|"c","datum":"","etapa":"","prubeh":"","castka":null,"prijezd":"","odjezd":"","stavebnici":[],"oblast":"","druh":"","typ":"","poznamka":"","chybi":[]}]}
+Text uživatele: """${text}"""`;
+  const v=await sample.json(prompt,{modelTier:'default'});
+  const arr=(v&&v.zaznamy)||[];
+  return arr.map(z=>{const valid=(e,p)=>K.katalog[e]&&K.katalog[e].includes(p);if(!valid(z.etapa,z.prubeh)){z.etapa=K.katalog[z.etapa]?z.etapa:'';z.prubeh=''}
+    if(!K.oblasti.includes(z.oblast))z.oblast='';
+    const o={datum:pDate(z.datum)||'',etapa:z.etapa||'',prubeh:z.prubeh||'',poznamka:z.poznamka||text,oblast:z.oblast||''};
+    if(z.kind==='n')return mkCost({...o,castka:z.castka==null||z.castka===''?null:num(z.castka),druh:K.druhy.includes(z.druh)?z.druh:'Materiál'});
+    const st=(z.stavebnici||[]).filter(x=>x&&x.jmeno).map(x=>({jmeno:String(x.jmeno),pocet:Math.max(1,parseInt(x.pocet)||1)}));
+    return mkTime({...o,prijezd:tMin(z.prijezd)!=null?mTime(tMin(z.prijezd)):'',odjezd:tMin(z.odjezd)!=null?mTime(tMin(z.odjezd)):'',stavebnici:st.length?st:[{jmeno:ME,pocet:1}],typ:K.typy.includes(z.typ)?z.typ:'Stavební práce'})})}
+
+$('parse').onclick=async()=>{
+  const text=$('txt').value.trim();if(!text){$('txt').focus();return}
+  const btn=$('parse');btn.disabled=true;btn.textContent='Třídím…';$('aiNote').textContent='';
+  let res=null;
+  
+  if(!res||!res.length)res=localParse(text);
+  drafts.push(...res);$('txt').value='';btn.disabled=false;btn.textContent='Roztřídit';renderDrafts();snap();
+  $('drafts').scrollIntoView({behavior:'smooth',block:'start'})};
+$('manualCost').onclick=()=>{drafts.push(mkCost({datum:today()}));renderDrafts();snap();$('dlist').lastElementChild?.previousElementSibling?.scrollIntoView({block:'start'})};
+$('manualTime').onclick=()=>{drafts.push(mkTime({datum:today()}));renderDrafts();snap();$('dlist').lastElementChild?.previousElementSibling?.scrollIntoView({block:'start'})};
+const EX=['Dnes od 8 do půl jedné omítky v kuchyni','Včera sádrokarton s Kubou od 9 do 16','Koupil jsem 3 pytle Rotbandu za 1 260 Kč'];
+$('ex').innerHTML=EX.map((e,i)=>`<button class="chip" data-i="${i}">${esc(e)}</button>`).join('');
+$('ex').onclick=e=>{const b=e.target.closest('button');if(b){$('txt').value=EX[b.dataset.i];$('txt').focus()}};
+
+/* ---------- timer ---------- */
+function tick(){const s=ls.get('stavba-start',null);if(s){const m=Math.floor((Date.now()-s.t)/60000);$('tclock').textContent=Math.floor(m/60)+':'+pad(m%60);$('tbtn').textContent='Odcházím';$('tinfo').textContent='od '+s.hm}else{$('tclock').textContent='–';$('tbtn').textContent='Přijel jsem';$('tinfo').textContent='Klepni při příjezdu a odjezdu – časy se vyplní samy.'}}
+$('tbtn').onclick=()=>{const s=ls.get('stavba-start',null);const n=new Date();const hm=n.getHours()+':'+pad(n.getMinutes());
+  if(!s){ls.set('stavba-start',{t:n.getTime(),hm,d:today()});}
+  else{try{localStorage.removeItem('stavba-start')}catch(e){}drafts.push(mkTime({datum:s.d,prijezd:s.hm,odjezd:hm}));renderDrafts();snap();$('drafts').scrollIntoView({behavior:'smooth'})}
+  tick()};
+tick();setInterval(tick,30000);
+
+/* ---------- draft cards ---------- */
+const REQ={n:['datum','etapa','prubeh','castka'],c:['datum','etapa','prubeh','prijezd','odjezd']};
+const LBL={datum:'datum',etapa:'etapa',prubeh:'průběh stavby',castka:'částka',prijezd:'příjezd',odjezd:'odjezd'};
+function missing(d){return REQ[d.kind].filter(f=>d[f]===''||d[f]==null||(f==='castka'&&!(d.castka>0)))}
+function dur(d){const a=tMin(d.prijezd),b=tMin(d.odjezd);if(a==null||b==null)return null;return ((b-a)+1440)%1440/60}
+function opts(list,v,ph){return `<option value="">${esc(ph)}</option>`+list.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('')}
+const QT={prijezd:['6:00','7:00','7:30','8:00','8:30','9:00','10:00','13:00'],odjezd:['12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00']};
+function tpick(i,f,v){return `<div class="tpick"><button data-a="tm" data-i="${i}" data-f="${f}" data-s="-1" aria-label="o minutu dřív">−1</button><input inputmode="numeric" placeholder="--:--" data-i="${i}" data-f="${f}" value="${esc(v)}" aria-label="${LBL[f]}"><button data-a="tm" data-i="${i}" data-f="${f}" data-s="1" aria-label="o minutu později">+1</button></div>
+<div class="chips"><button class="chip" data-a="now" data-i="${i}" data-f="${f}">Teď</button>${f==='odjezd'?[2,4,6,8].map(h=>`<button class="chip" data-a="plus" data-i="${i}" data-h="${h}">+${h} h</button>`).join(''):''}${QT[f].map(q=>`<button class="chip${q===v?' on':''}" data-a="set" data-i="${i}" data-f="${f}" data-v="${q}">${q}</button>`).join('')}</div>`}
+function card(d,i){
+  const miss=missing(d);const ok=!miss.length;const e=f=>miss.includes(f)?' err':'';
+  const pr=d.etapa?K.katalog[d.etapa]||[]:[];
+  const dd=new Date();const y=new Date(dd);y.setDate(y.getDate()-1);
+  let h=`<div class="card${ok?'':' bad'}"><div class="chead"><h3>${d.kind==='n'?'Náklad':'Čas na stavbě'}</h3><div class="chips"><button class="chip" data-a="kind" data-i="${i}">Změnit na ${d.kind==='n'?'čas':'náklad'}</button><button class="chip" data-a="del" data-i="${i}">Zahodit</button></div></div>`;
+  if(!ok)h+=`<div class="miss">Chybí: ${miss.map(f=>LBL[f]).join(', ')}</div>`;
+  h+=`<div class="grid"><div class="f${e('datum')}"><label>Datum</label><input type="date" data-i="${i}" data-f="datum" value="${esc(d.datum)}"><div class="chips"><button class="chip" data-a="set" data-i="${i}" data-f="datum" data-v="${iso(dd)}">Dnes</button><button class="chip" data-a="set" data-i="${i}" data-f="datum" data-v="${iso(y)}">Včera</button></div></div>
+<div class="f${e('etapa')}"><label>Etapa</label><select data-i="${i}" data-f="etapa">${opts(K.etapy,d.etapa,'Vyber etapu')}</select></div>
+<div class="f${e('prubeh')}"><label>Průběh stavby</label><select data-i="${i}" data-f="prubeh"${d.etapa?'':' disabled'}>${opts(pr,d.prubeh,d.etapa?'Vyber průběh':'Nejdřív etapa')}</select></div>`;
+  if(d.kind==='n')h+=`<div class="f${e('castka')}"><label>Částka (Kč)</label><input inputmode="decimal" data-i="${i}" data-f="castka" value="${d.castka??''}" placeholder="0"></div>
+<div><label>Druh nákladu</label><select data-i="${i}" data-f="druh">${opts(K.druhy,d.druh,'Vyber')}</select></div>`;
+  else{const du=dur(d);h+=`<div class="full times"><div class="f${e('prijezd')}"><label>Příjezd</label>${tpick(i,'prijezd',d.prijezd)}</div>
+<div class="f${e('odjezd')}"><label>Odjezd</label>${tpick(i,'odjezd',d.odjezd)}</div>${du!=null?`<div class="dur full">${hh(du)} × ${d.stavebnici.reduce((s,x)=>s+x.pocet,0)} ${d.stavebnici.reduce((s,x)=>s+x.pocet,0)===1?'člověk':'lidé'} = ${hh(du*d.stavebnici.reduce((s,x)=>s+x.pocet,0))}</div>`:''}</div>
+<div class="full"><label>Kdo pracoval</label>${d.stavebnici.map((p,j)=>`<div class="ppl"><input list="ppl" data-i="${i}" data-p="${j}" value="${esc(p.jmeno)}" aria-label="Jméno"><div class="step"><button data-a="pc" data-i="${i}" data-p="${j}" data-s="-1" aria-label="méně">−</button><span>${p.pocet}</span><button data-a="pc" data-i="${i}" data-p="${j}" data-s="1" aria-label="více">+</button></div></div>`).join('')}<button class="chip" data-a="addp" data-i="${i}">+ Přidat člověka</button></div>
+<div><label>Typ činnosti</label><select data-i="${i}" data-f="typ">${opts(K.typy,d.typ,'Vyber')}</select></div>`}
+  h+=`<div><label>Oblast stavby</label><select data-i="${i}" data-f="oblast">${opts(K.oblasti,d.oblast,'Doplní se z průběhu')}</select></div>
+<div class="full"><label>Poznámka</label><textarea data-i="${i}" data-f="poznamka" rows="2">${esc(d.poznamka)}</textarea></div></div>
+<div class="cfoot">${d.saved?`<span class="saved">${esc(d.saved)}</span>`:''}<button class="btn pri" data-a="save" data-i="${i}"${ok?'':' disabled'}>Uložit</button></div></div>`;
+  return h}
+function renderDrafts(){$('dlist').innerHTML=drafts.map(card).join('')+`<datalist id="ppl">${K.lide.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;$('allfoot').classList.toggle('hide',drafts.length<2)}
+function refresh(i){const el=$('dlist').children[i];if(!el)return;const t=document.createElement('div');t.innerHTML=card(drafts[i],i);el.replaceWith(t.firstElementChild);$('allfoot').classList.toggle('hide',drafts.length<2)}
+$('dlist').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const i=+b.dataset.i,d=drafts[i],a=b.dataset.a,f=b.dataset.f;
+  if(a==='del'){drafts.splice(i,1);renderDrafts();snap();return}
+  if(a==='kind'){drafts[i]=d.kind==='n'?mkTime({datum:d.datum,etapa:d.etapa,prubeh:d.prubeh,poznamka:d.poznamka,oblast:d.oblast}):mkCost({datum:d.datum,etapa:d.etapa,prubeh:d.prubeh,poznamka:d.poznamka,oblast:d.oblast});renderDrafts();snap();return}
+  if(a==='save'){saveOne(i);return}
+  if(a==='set')d[f]=b.dataset.v;
+  if(a==='now'){const n=new Date();d[f]=n.getHours()+':'+pad(n.getMinutes())}
+  if(a==='tm'){if(e.detail!==0)return;stepT(d,f,+b.dataset.s)}
+  if(a==='pc'){const p=d.stavebnici[+b.dataset.p];p.pocet+= +b.dataset.s;if(p.pocet<1){if(d.stavebnici.length>1)d.stavebnici.splice(+b.dataset.p,1);else p.pocet=1}}
+  if(a==='plus'){const s0=tMin(d.prijezd);if(s0==null){toast('Nejdřív vyplň příjezd');return}d.odjezd=mTime(s0+60*(+b.dataset.h))}
+  if(a==='addp')d.stavebnici.push({jmeno:'',pocet:1});
+  refresh(i);snap()});
+
+function stepT(d,f,s){const cur=tMin(d[f])??(f==='odjezd'&&tMin(d.prijezd)!=null?tMin(d.prijezd)+240:480);d[f]=mTime(cur+s)}
+let holdT=null,holdI=null,holdB=null;
+function stopHold(){clearTimeout(holdT);clearInterval(holdI);holdT=holdI=null;if(holdB){const i=+holdB.dataset.i;holdB=null;refresh(i);snap()}}
+$('dlist').addEventListener('pointerdown',e=>{const b=e.target.closest('button[data-a=tm]');if(!b)return;e.preventDefault();const i=+b.dataset.i,f=b.dataset.f,s=+b.dataset.s,d=drafts[i];holdB=b;
+  const inp=b.parentElement.querySelector('input');const go=()=>{stepT(d,f,s);inp.value=d[f]};go();let n=0;
+  holdT=setTimeout(()=>{holdI=setInterval(()=>{n++;stepT(d,f,s*(n>25?5:1));inp.value=d[f]},90)},400)});
+['pointerup','pointercancel','pointerleave'].forEach(t=>$('dlist').addEventListener(t,e=>{if(holdB)stopHold()},true));
+function onField(e){const el=e.target;const i=+el.dataset.i;if(isNaN(i)||!drafts[i])return;const d=drafts[i];
+  if(el.dataset.p!=null){d.stavebnici[+el.dataset.p].jmeno=el.value;snap();return}
+  const f=el.dataset.f;if(!f)return;let v=el.value;
+  if(f==='castka')v=v.trim()===''?null:num(v);
+  if(f==='prijezd'||f==='odjezd'){if(e.type==='input'){const dg=v.replace(/\D/g,'');d[f]=v;snap();return}const dg=v.replace(/\D/g,'');v=dg.length>=3?mTime((+dg.slice(0,-2))*60+(+dg.slice(-2))):dg?mTime((+dg)*60):''}
+  d[f]=v;
+  if(f==='etapa'){d.prubeh='';d.oblast=''}
+  if(f==='prubeh'&&d.etapa)d.oblast=oblastFor(d.etapa,d.prubeh);
+  if(e.type==='change'||f==='etapa'||f==='prubeh')refresh(i);
+  snap()}
+$('dlist').addEventListener('change',onField);
+$('dlist').addEventListener('input',e=>{const f=e.target.dataset.f;if(f==='poznamka'||f==='castka'||e.target.dataset.p!=null||f==='prijezd'||f==='odjezd')onField(e);if(f==='castka'){const d=drafts[+e.target.dataset.i];const ok=!missing(d).length;const c=$('dlist').children[+e.target.dataset.i];c.querySelector('[data-a=save]').disabled=!ok}});
+
+/* ---------- saving ---------- */
+let queue=ls.get('stavba-queue',[]);
+function showQ(){$('queue').classList.toggle('hide',!queue.length);$('qtxt').textContent=`Čeká na odeslání do tabulky: ${queue.length} ${queue.length===1?'záznam':queue.length<5?'záznamy':'záznamů'} (uloženo v telefonu)`}
+function nextId(k){const ids=D[k].map(x=>x.id).concat(queue.filter(q=>q.kind===k).map(q=>q.rowId||0));return Math.max(0,...ids)+1}
+function toRow(d,id){const y=+d.datum.slice(0,4);
+  if(d.kind==='n')return['Náklady!A1',[id,d.datum,y,d.etapa,d.prubeh,d.castka,d.oblast||oblastFor(d.etapa,d.prubeh),d.druh||'Materiál',d.poznamka,'aplikace']];
+  const du=dur(d)||0,lide=d.stavebnici.filter(p=>p.jmeno.trim());const n=lide.reduce((s,x)=>s+x.pocet,0)||1;
+  return['Čas!A1',[id,d.datum,y,d.etapa,d.prubeh,d.prijezd,d.odjezd,Math.round(du*100)/100,n,Math.round(du*n*100)/100,lide.map(p=>p.jmeno.trim()+' ('+p.pocet+')').join(', ')||ME+' (1)',d.oblast||oblastFor(d.etapa,d.prubeh),d.typ||'Stavební práce',d.poznamka]]}
+function local(item){const r=item.row;
+  if(item.kind==='n')D.n.unshift({id:r[0],datum:r[1],etapa:r[3],prubeh:r[4],castka:r[5],oblast:r[6],druh:r[7],poznamka:r[8]});
+  else D.c.unshift({id:r[0],datum:r[1],etapa:r[3],prubeh:r[4],prijezd:r[5],odjezd:r[6],lide:r[8],celkem:r[9],stavebnici:r[10],oblast:r[11],typ:r[12],poznamka:r[13]});}
+function saveOne(i){const d=drafts[i];if(missing(d).length)return;
+  const[range,row]=toRow(d,0);const item={kind:d.kind,row,key:Date.now()+'-'+Math.random().toString(36).slice(2,7)};
+  queue.push(item);ls.set('stavba-queue',queue);local(item);ls.set('stavba-data',{D,at:(ls.get('stavba-data',{}).at||'')});
+  drafts.splice(i,1);renderDrafts();showQ();renderAll();snap();
+  if(navigator.onLine===false)toast('Bez připojení – uloženo v telefonu, odešle se samo');else flush(true)}
+$('saveAll').onclick=()=>{for(let i=drafts.length-1;i>=0;i--)if(!missing(drafts[i]).length)saveOne(i)};
+let sending=false;
+async function flush(quiet){if(sending||!queue.length||navigator.onLine===false)return;sending=true;$('qsend').disabled=true;
+  const batch=queue.slice();
+  try{await gs('addItems',batch);const keys=new Set(batch.map(x=>x.key));queue=queue.filter(x=>!keys.has(x.key));ls.set('stavba-queue',queue);toast(batch.length===1?'Uloženo do tabulky ✓':'Odesláno do tabulky: '+batch.length+' ✓');load()}
+  catch(e){if(!quiet)toast('Odeslání se nepovedlo – zkusím to znovu, jakmile bude signál');else toast('Uloženo v telefonu – odešle se, až bude signál')}
+  sending=false;$('qsend').disabled=false;showQ()}
+$('qsend').onclick=()=>flush(false);addEventListener('online',()=>flush(true));setInterval(()=>flush(true),60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)flush(true)});
+function toast(t){let el=$('toast');if(!el){el=document.createElement('div');el.id='toast';el.style.cssText='position:fixed;left:16px;right:16px;bottom:80px;z-index:30;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:600;text-align:center;max-width:560px;margin:0 auto';document.body.appendChild(el)}el.textContent=t;el.style.display='block';clearTimeout(el._t);el._t=setTimeout(()=>el.style.display='none',3500)}
+
+/* ---------- tabs ---------- */
+function show(v){['zapis','prehled','zaznamy'].forEach(x=>$('v-'+x).classList.toggle('hide',x!==v));document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='prehled')renderStats();if(v==='zaznamy')renderRecs();scrollTo(0,0)}
+document.querySelector('nav.tabs').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)};
+
+/* ---------- stats ---------- */
+let year='all',charts={};
+function inYear(x){return year==='all'||x.datum.startsWith(year)}
+function bars(id,rows,fmt,alt){const mx=Math.max(1,...rows.map(r=>r[1]));$(id).innerHTML=rows.map(r=>`<div class="row"><span>${esc(r[0])}</span><div class="tr${alt?' alt':''}"><div style="width:${(r[1]/mx*100).toFixed(1)}%"></div></div><span class="v">${esc(fmt(r[1]))}${r[2]?` <span class="mute small">${esc(r[2])}</span>`:''}</span></div>`).join('')||'<p class="mute">Zatím žádná data.</p>'}
+function group(list,key,val){const m={};list.forEach(x=>{const k=typeof key==='function'?key(x):x[key];m[k]=(m[k]||0)+val(x)});return Object.entries(m).sort((a,b)=>b[1]-a[1])}
+function renderStats(){
+  const ys=[...new Set(D.n.concat(D.c).map(x=>x.datum.slice(0,4)).filter(Boolean))].sort();
+  $('years').innerHTML=['all',...ys].map(y=>`<button class="chip${y===year?' on':''}" data-y="${y}">${y==='all'?'Celá stavba':y}</button>`).join('');
+  const N=D.n.filter(inYear),C=D.c.filter(inYear);
+  const sK=N.reduce((s,x)=>s+x.castka,0),sH=C.reduce((s,x)=>s+x.celkem,0);
+  const ym=today().slice(0,7);const mK=D.n.filter(x=>x.datum.startsWith(ym)).reduce((s,x)=>s+x.castka,0),mH=D.c.filter(x=>x.datum.startsWith(ym)).reduce((s,x)=>s+x.celkem,0);
+  const days=new Set(C.map(x=>x.datum)).size;
+  const topO=group(N,'oblast',x=>x.castka)[0];
+  $('finding').textContent=sK?`${year==='all'?'Stavba zatím stála':'Rok '+year+':'} ${kc(sK)} a ${hh(sH)} práce`:'Přehled stavby';
+  $('kpis').innerHTML=[['Náklady',kc(sK),topO?'nejvíc: '+topO[0]:''],['Odpracováno',hh(sH),days+' dní na stavbě'],['Průměr na den',days?hh(sH/days):'–','při práci na stavbě'],['Tento měsíc',kc(mK),hh(mH)]].map(k=>`<div class="kpi"><span>${esc(k[0])}</span><b>${esc(k[1])}</b><i>${esc(k[2])}</i></div>`).join('');
+  bars('bOblK',group(N,'oblast',x=>x.castka).slice(0,12),kc);
+  const hO=group(C,'oblast',x=>x.celkem).slice(0,12);bars('bOblH',hO,hh,true);
+  bars('bDruh',group(N,'druh',x=>x.castka),kc);
+  bars('bTyp',group(C,'typ',x=>x.celkem),hh,true);
+  const pl={};C.forEach(x=>{const parts=String(x.stavebnici).split(',').map(s=>s.trim()).filter(Boolean);const du=x.lide?x.celkem/x.lide:x.celkem;parts.forEach(p=>{const m=p.match(/^(.*?)\s*\((\d+)\)$/);const n=m?m[1]:p,c=m?+m[2]:1;pl[n]=(pl[n]||0)+du*c})});
+  bars('bLide',Object.entries(pl).sort((a,b)=>b[1]-a[1]),hh,true);
+  $('top').innerHTML=[...N].sort((a,b)=>b.castka-a.castka).slice(0,10).map(x=>`<li><span><b>${esc(x.prubeh)}</b> <span class="mute small">${esc(fmtD(x.datum))}</span><br><span class="small mute">${esc(String(x.poznamka).slice(0,120))}</span></span><b style="white-space:nowrap">${esc(kc(x.castka))}</b></li>`).join('');
+  drawCharts(N,C)}
+$('years').onclick=e=>{const b=e.target.closest('button');if(b){year=b.dataset.y;renderStats()}};
+function months(N,C){const all=N.concat(C).map(x=>x.datum.slice(0,7)).filter(Boolean).sort();if(!all.length)return[];const out=[];let [y,m]=all[0].split('-').map(Number);const [ey,em]=all[all.length-1].split('-').map(Number);while(y<ey||(y===ey&&m<=em)){out.push(y+'-'+pad(m));m++;if(m>12){m=1;y++}}return out}
+function drawCharts(N,C){
+  if(!window.Chart){setTimeout(()=>drawCharts(N,C),400);return}
+  const ms=months(N,C);const k=ms.map(mm=>N.filter(x=>x.datum.startsWith(mm)).reduce((s,x)=>s+x.castka,0));const h=ms.map(mm=>C.filter(x=>x.datum.startsWith(mm)).reduce((s,x)=>s+x.celkem,0));
+  let cum=0;const ck=k.map(v=>cum+=v);
+  const css=getComputedStyle(document.documentElement);const ink=css.getPropertyValue('--mute').trim()||'#888',line=css.getPropertyValue('--line').trim()||'#ddd',acc='#ff6a13',dark=css.getPropertyValue('--ink').trim()||'#222';
+  const lab=ms.map(mm=>{const[y,m]=mm.split('-');return (+m)+'/'+y.slice(2)});
+  Chart.defaults.color=ink;Chart.defaults.font.family='Inter, sans-serif';Chart.defaults.borderColor=line;
+  Object.values(charts).forEach(c=>c.destroy());
+  charts.m=new Chart($('chMonth'),{data:{labels:lab,datasets:[{type:'bar',label:'Náklady (Kč)',data:k,backgroundColor:acc,yAxisID:'y',borderRadius:3},{type:'line',label:'Hodiny práce',data:h,borderColor:dark,backgroundColor:dark,pointRadius:0,tension:.25,yAxisID:'y1'}]},options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top',align:'start'},tooltip:{callbacks:{label:c=>c.dataset.yAxisID==='y'?' '+kc(c.raw):' '+hh(c.raw)}}},scales:{y:{ticks:{callback:v=>v>=1000?(v/1000)+' tis.':v}},y1:{position:'right',grid:{display:false},ticks:{callback:v=>v+' h'}},x:{grid:{display:false},ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:12}}}}});
+  charts.c=new Chart($('chCum'),{type:'line',data:{labels:lab,datasets:[{label:'Náklady celkem',data:ck,borderColor:acc,backgroundColor:'rgba(255,106,19,.15)',fill:true,pointRadius:0,tension:.2}]},options:{maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+kc(c.raw)}}},scales:{y:{ticks:{callback:v=>(v/1e6).toLocaleString('cs-CZ')+' mil.'}},x:{grid:{display:false},ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:10}}}}})}
+
+/* ---------- records ---------- */
+let rk='all',rlim=60;
+function renderRecs(){const q=norm($('q').value);
+  let L=[];if(rk!=='c')L=L.concat(D.n.map(x=>({...x,k:'n'})));if(rk!=='n')L=L.concat(D.c.map(x=>({...x,k:'c'})));
+  if(q)L=L.filter(x=>norm(x.prubeh+' '+x.poznamka+' '+x.oblast+' '+(x.stavebnici||'')).includes(q));
+  L.sort((a,b)=>b.datum.localeCompare(a.datum)||b.id-a.id);
+  $('rlist').innerHTML=L.slice(0,rlim).map(x=>`<div class="rec"><span class="d">${esc(fmtD(x.datum))}</span><span class="t">${esc(x.prubeh)} <span class="mute small">· ${esc(x.oblast)}</span></span><span class="a">${x.k==='n'?esc(kc(x.castka)):esc(x.prijezd+'–'+x.odjezd+' · '+hh(x.celkem))}</span><span class="n">${esc(String(x.poznamka).replace(/^\[doplněno[^\]]*\]\s*/,''))}</span></div>`).join('')||'<p class="mute">Nic nenalezeno.</p>';
+  $('more').classList.toggle('hide',L.length<=rlim)}
+$('q').oninput=()=>{rlim=60;renderRecs()};
+document.querySelector('.flt').onclick=e=>{const b=e.target.closest('button[data-k]');if(!b)return;rk=b.dataset.k;document.querySelectorAll('.flt .chip').forEach(c=>c.classList.toggle('on',c===b));rlim=60;renderRecs()};
+$('more').onclick=()=>{rlim+=100;renderRecs()};
+void ('claude:export',e=>e.detail.setRows('#rlist',D.n.map(x=>({Typ:'Náklad',Datum:x.datum,Průběh:x.prubeh,Oblast:x.oblast,Částka:x.castka,Poznámka:x.poznamka})).concat(D.c.map(x=>({Typ:'Čas',Datum:x.datum,Průběh:x.prubeh,Oblast:x.oblast,Příjezd:x.prijezd,Odjezd:x.odjezd,Hodiny:x.celkem,Poznámka:x.poznamka})))));
+
+function renderAll(){if(!$('v-prehled').classList.contains('hide'))renderStats();if(!$('v-zaznamy').classList.contains('hide'))renderRecs()}
+
+/* ---------- drafts kept in phone ---------- */
+function snap(){ls.set('stavba-drafts',{drafts,txt:$('txt').value})}
+$('txt').addEventListener('input',snap);
+(function(){const s0=ls.get('stavba-drafts',null);if(s0&&s0.drafts){drafts=s0.drafts;uid=Math.max(1,...drafts.map(d=>d.id+1));renderDrafts()}if(s0&&s0.txt)$('txt').value=s0.txt})();
+showQ();
+$('aiNote').textContent='Třídí se přímo v zařízení, funguje i bez signálu. Diktuj mikrofonem na klávesnici a výsledek zkontroluj.';
+if(!getKey())askKey();else{load();flush(true)}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+addEventListener('offline',()=>setSync('Bez signálu – zápisy se ukládají do telefonu',true));addEventListener('online',()=>load());
+}
+</script>
+</body>
+</html>
