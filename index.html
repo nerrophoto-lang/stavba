@@ -211,7 +211,7 @@ nav.tabs button.on{opacity:1;box-shadow:inset 0 3px 0 var(--acc)}
 <script>
 {
 const K=window.__K;
-const API='https://script.google.com/macros/s/AKfycbyDxkcOi-MIJJdpOXfZ007J9uM2g-2bxtZaxrfwBi64VVxMrhbZP2gCnlvfrWZ5iEef/exec';
+const API='https://script.google.com/macros/s/AKfycbwfvJ568xgPlbtsaVHXfnQPUwqRkvMYgnH7GdkHKRFYiOWlMIxDGm1X4KhCdt4w6Kc3/exec';
 const getKey=()=>{try{return localStorage.getItem('stavba-key')||''}catch(e){return ''}};
 async function api(method,payload){const key=getKey();if(!key){askKey();throw new Error('nokey')}
   const r=method==='GET'?await fetch(API+'?key='+encodeURIComponent(key),{redirect:'follow'}):await fetch(API,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key,...payload})});
