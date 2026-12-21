@@ -177,6 +177,7 @@ nav.tabs button.on{opacity:1;box-shadow:inset 0 3px 0 var(--acc)}
 .rec .d{font-size:13px;color:var(--mute);white-space:nowrap}
 .rec .t{font-weight:600}
 .rec .n{grid-column:2/4;font-size:14px;color:var(--mute)}
+.rec .w{grid-column:2/4;font-size:13px;color:var(--mute)}
 .rec[data-id]{cursor:pointer}.rec .a{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 </style>
 <main id="v-zaznamy" class="hide"><div class="wrap">
@@ -236,6 +237,7 @@ const mTime=m=>{m=((m%1440)+1440)%1440;return Math.floor(m/60)+':'+pad(m%60)};
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 
 let D={n:[],c:[]};
+let WX=ls.get('stavba-pocasi',{});
 let ST=(ls.get('stavba-struct',null)||K.struct).map(x=>[x[0],[...x[1]]]);
 const etapy=()=>ST.map(x=>x[0]);
 let DR=(ls.get('stavba-druhy',null)||K.druhy).map(x=>[x[0],x[1]||'']);
@@ -264,6 +266,7 @@ async function load(){
   try{setSync('Načítám z Google tabulky…');
     const r=await gs('getData');
     D={n:parseN(r.n),c:parseC(r.c)};queue.forEach(local);
+    if(Array.isArray(r.w)&&r.w.length){WX={};r.w.forEach(x=>{if(x&&x[0])WX[String(x[0]).slice(0,10)]=x});ls.set('stavba-pocasi',WX)}
     if(Array.isArray(r.d)&&r.d.length){DR=r.d.map(x=>[String(x[0]),String(x[1]||'')]);ls.set('stavba-druhy',DR)}
     if(Array.isArray(r.s)&&r.s.length){ST=stFromRows(r.s);ls.set('stavba-struct',ST);cleanDrafts();renderDrafts()}
     const at=new Date().toLocaleString('cs-CZ',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -639,12 +642,18 @@ $('gran').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.g===TL
   box.tabIndex=0;box.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')tlShift(-1);if(e.key==='ArrowRight')tlShift(1)})})();
 
 /* ---------- records ---------- */
+function wIco(p){p=String(p||'');return /bouř/.test(p)?'⛈️':/sníh|sněž|sněhov/.test(p)?'🌨️':/déšť|přeháň|mrholen/.test(p)?'🌧️':/mlha/.test(p)?'🌫️':/zataž/.test(p)?'☁️':/polojasno/.test(p)?'⛅':'☀️'}
+function wNum(v,d){const x=Number(String(v).replace(',','.'));return isFinite(x)?x.toLocaleString('cs-CZ',{maximumFractionDigits:d}):''}
+function wLine(datum){const w=WX[datum];if(!w)return '';const t=[wIco(w[1])+' '+w[1]];
+  const mn=wNum(w[2],0),mx=wNum(w[3],0);if(mn!==''&&mx!=='')t.push(mn+' až '+mx+' °C');
+  if(Number(w[4])>0)t.push(wNum(w[4],1)+' mm');if(Number(w[5])>0)t.push('sníh '+wNum(w[5],1)+' cm');
+  if(w[6]!==''&&w[6]!=null)t.push('vítr '+wNum(w[6],0)+' km/h');return '<span class="w">'+esc(t.join(' · '))+'</span>'}
 let rk='all',rlim=60;
 function renderRecs(){const q=norm($('q').value);
   let L=[];if(rk!=='c')L=L.concat(D.n.map(x=>({...x,k:'n'})));if(rk!=='n')L=L.concat(D.c.map(x=>({...x,k:'c'})));
   if(q)L=L.filter(x=>norm(x.etapa+' '+x.prubeh+' '+(x.druh||'')+' '+x.poznamka+' '+(x.stavebnici||'')).includes(q));
   L.sort((a,b)=>b.datum.localeCompare(a.datum)||b.id-a.id);
-  $('rlist').innerHTML=L.slice(0,rlim).map(x=>`<div class="rec" data-k="${x.k}" data-id="${x.id}" role="button" tabindex="0"><span class="d">${esc(fmtD(x.datum))}</span><span class="t">${esc(x.prubeh)} <span class="mute small">· ${esc(x.etapa)}${x.k==='n'&&x.druh?' · '+esc(x.druh):''}</span></span><span class="a">${x.k==='n'?esc(kc(x.castka)):esc(x.prijezd+'–'+x.odjezd+' · '+hh(x.celkem))}</span><span class="n">${esc(String(x.poznamka).replace(/^\[doplněno[^\]]*\]\s*/,''))}</span></div>`).join('')||'<p class="mute">Nic nenalezeno.</p>';
+  $('rlist').innerHTML=L.slice(0,rlim).map(x=>`<div class="rec" data-k="${x.k}" data-id="${x.id}" role="button" tabindex="0"><span class="d">${esc(fmtD(x.datum))}</span><span class="t">${esc(x.prubeh)} <span class="mute small">· ${esc(x.etapa)}${x.k==='n'&&x.druh?' · '+esc(x.druh):''}</span></span><span class="a">${x.k==='n'?esc(kc(x.castka)):esc(x.prijezd+'–'+x.odjezd+' · '+hh(x.celkem))}</span><span class="n">${esc(String(x.poznamka).replace(/^\[doplněno[^\]]*\]\s*/,''))}</span>${x.k==='c'?wLine(x.datum):''}</div>`).join('')||'<p class="mute">Nic nenalezeno.</p>';
   $('more').classList.toggle('hide',L.length<=rlim)}
 $('q').oninput=()=>{rlim=60;renderRecs()};
 document.querySelector('.flt').onclick=e=>{const b=e.target.closest('button[data-k]');if(!b)return;rk=b.dataset.k;document.querySelectorAll('.flt .chip').forEach(c=>c.classList.toggle('on',c===b));rlim=60;renderRecs()};
