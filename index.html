@@ -140,6 +140,7 @@ nav.tabs button.on{opacity:1;box-shadow:inset 0 3px 0 var(--acc)}
 .bars .tr{height:14px;background:var(--track);border-radius:7px;overflow:hidden}
 .bars .tr div{height:100%;background:var(--acc);border-radius:7px}
 .bars .tr.alt div{background:var(--hrs)}
+.bars details.dr>summary{cursor:pointer;list-style:none}.bars details.dr>summary::-webkit-details-marker{display:none}.bars details.dr[open]>summary{font-weight:600}.bars .sub{padding:0 0 6px 14px;border-left:3px solid var(--line);margin:4px 0 8px}.bars .sub .row{font-size:13px;padding:5px 0}.dpop{margin-top:4px}
 .bars .v{font-variant-numeric:tabular-nums;font-weight:600;text-align:end;white-space:nowrap}
 .top li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}.top .tn{font-weight:700;overflow-wrap:anywhere}.top .ta{font-weight:700;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}.top .td{grid-column:1/-1;font-size:13px;color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .top ol{padding:0;margin:0;list-style:none}
@@ -159,6 +160,7 @@ nav.tabs button.on{opacity:1;box-shadow:inset 0 3px 0 var(--acc)}
 <div class="two">
 <div><h2>Peníze podle etapy</h2><div class="bars" id="bOblK"></div></div>
 <div><h2>Hodiny podle etapy</h2><div class="bars" id="bOblH"></div></div>
+<div><h2>Peníze podle druhu</h2><div class="bars" id="bDruhN"></div><p class="small mute">Ťukni na druh – ukáže rozpad po etapách.</p></div>
 <div><h2>Peníze podle činnosti</h2><div class="bars" id="bDruh"></div></div>
 <div><h2>Hodiny podle činnosti</h2><div class="bars" id="bTyp"></div>
 <h2>Kdo pracoval</h2><div class="bars" id="bLide"></div></div>
@@ -179,7 +181,7 @@ nav.tabs button.on{opacity:1;box-shadow:inset 0 3px 0 var(--acc)}
 </style>
 <main id="v-zaznamy" class="hide"><div class="wrap">
 <h2>Záznamy</h2>
-<div class="flt"><input id="q" placeholder="Hledat v poznámkách, etapách, činnostech…" aria-label="Hledat"><button class="chip on" data-k="all">Vše</button><button class="chip" data-k="n">Náklady</button><button class="chip" data-k="c">Čas</button></div>
+<div class="flt"><input id="q" placeholder="Hledat v poznámkách, etapách, činnostech, druzích…" aria-label="Hledat"><button class="chip on" data-k="all">Vše</button><button class="chip" data-k="n">Náklady</button><button class="chip" data-k="c">Čas</button></div>
 <div id="rlist"></div><button class="btn hide" id="more" style="width:100%;margin:16px 0">Zobrazit další</button>
 </div></main>
 
@@ -204,7 +206,7 @@ nav.tabs button.on{opacity:1;box-shadow:inset 0 3px 0 var(--acc)}
 </div></main>
 
 <nav class="tabs"><button data-v="zapis" class="on">Zapsat</button><button data-v="prehled">Přehled</button><button data-v="zaznamy">Záznamy</button></nav>
-<script>window.__K={"lide": ["Tomáš Závěta", "Jakub", "Otec", "Bonbon"], "struct": [["Pozemek a projekt", ["Koupě pozemku", "Projekt a povolení"]], ["Příprava pozemku", ["Kácení a srovnání pozemku", "Zázemí stavby"]], ["Přípojky", ["Elektřina", "Voda", "Kanalizace a ČOV"]], ["Základy a deska", ["Zemní práce", "Základové pásy", "Ztracené bednění", "Základová deska", "Izolace a odvodnění"]], ["Hrubá stavba", ["Zdění obvodových zdí", "Příčky", "Věnce", "Okna a dveře"]], ["Střecha", ["Krov a krytina", "Zateplení podkroví"]], ["Rozvody a instalace", ["Elektroinstalace", "Topení a tepelné čerpadlo", "Voda a odpady", "Vzduchotechnika"]], ["Dokončení stavby", ["Podlahy", "Omítky a štuky", "Sádrokartony", "Obklady a dlažby"]], ["Venkovní úpravy", ["Oplocení", "Terénní úpravy a zahrada", "Příjezd a chodníky"]], ["Provoz stavby", ["Půjčovné nářadí a strojů", "Materiál obecně", "Energie a palivo", "Vytápění a vysoušení", "Platby za práci", "Ostatní"]]]};</script>
+<script>window.__K={"lide": ["Tomáš Závěta", "Jakub", "Otec", "Bonbon"], "struct": [["Pozemek a projekt", ["Koupě pozemku", "Projekt a povolení"]], ["Příprava pozemku", ["Kácení a srovnání pozemku", "Zázemí stavby"]], ["Přípojky", ["Elektřina", "Voda", "Kanalizace a ČOV"]], ["Základy a deska", ["Zemní práce", "Základové pásy", "Ztracené bednění", "Základová deska", "Izolace a odvodnění"]], ["Hrubá stavba", ["Zdění obvodových zdí", "Příčky", "Věnce", "Okna a dveře"]], ["Střecha", ["Krov a krytina", "Zateplení podkroví"]], ["Rozvody a instalace", ["Elektroinstalace", "Topení a tepelné čerpadlo", "Voda a odpady", "Vzduchotechnika"]], ["Dokončení stavby", ["Podlahy", "Omítky a štuky", "Sádrokartony", "Obklady a dlažby"]], ["Venkovní úpravy", ["Oplocení", "Terénní úpravy a zahrada", "Příjezd a chodníky"]], ["Provoz stavby", ["Nářadí", "Půjčovné", "Provoz strojů", "Materiál obecně", "Energie a palivo", "Vytápění a vysoušení", "Platby za práci", "Ostatní"]]], "druhy": [["Materiál", "Zůstane v domě: cihly, beton, polystyren, omítky, trubky, kabely, lepidla, pěna, vruty, hmoždinky"], ["Spotřební materiál", "Spotřebuje se při práci: rukavice, brýle, kotouče, vrtáky, bity, pásky, plachty, válečky; smíšené nákupy bez dominantního stroje"], ["Nářadí", "Ruční nářadí i stroje, lešení, kamna, odvlhčovač, přímotop – co se dá použít dál; smíšený nákup s dominantním strojem"], ["Půjčovné", "Jen skutečné půjčení: bagr, auto, bednění, doprava bagru"], ["Provoz strojů", "Benzín, nafta, propan do strojů a hořáků"], ["Vybavení domu", "Tepelné čerpadlo, okna, dveře, žaluzie, kamerový systém, zahradní domek"], ["Práce a služby", "Řemeslníci, firmy, projektant, geodet"], ["Energie", "Elektřina na stavbě, nafta do topidla"], ["Pozemek, úřady, financování", "Pozemek, poplatky, katastr, splátky, pojištění, věcné břemeno, podíl na připojení elektřiny"], ["Ostatní", "Co nejde zařadit jinam"]]};</script>
 <script src="chart.umd.js"></script>
 <script>
 {
@@ -236,6 +238,11 @@ const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u03
 let D={n:[],c:[]};
 let ST=(ls.get('stavba-struct',null)||K.struct).map(x=>[x[0],[...x[1]]]);
 const etapy=()=>ST.map(x=>x[0]);
+let DR=(ls.get('stavba-druhy',null)||K.druhy).map(x=>[x[0],x[1]||'']);
+const druhy=()=>DR.map(x=>x[0]);
+const druhPopis=v=>(DR.find(x=>x[0]===v)||[])[1]||'';
+// návrh druhu: nejčastější druh u stejné etapy a činnosti v dosavadních nákladech
+function guessDruh(e,c){const m={};D.n.forEach(x=>{if(x.etapa===e&&x.prubeh===c&&x.druh)m[x.druh]=(m[x.druh]||0)+1});const t=Object.entries(m).sort((a,b)=>b[1]-a[1])[0];return t&&druhy().includes(t[0])?t[0]:''}
 const cinn=e=>{const x=ST.find(y=>y[0]===e);return x?x[1]:[]};
 function stFromRows(rows){const out=[];rows.forEach(r=>{let x=out.find(y=>y[0]===r[0]);if(!x){x=[r[0],[]];out.push(x)}if(r[1]&&!x[1].includes(r[1]))x[1].push(r[1])});return out}
 let drafts=[];
@@ -257,6 +264,7 @@ async function load(){
   try{setSync('Načítám z Google tabulky…');
     const r=await gs('getData');
     D={n:parseN(r.n),c:parseC(r.c)};queue.forEach(local);
+    if(Array.isArray(r.d)&&r.d.length){DR=r.d.map(x=>[String(x[0]),String(x[1]||'')]);ls.set('stavba-druhy',DR)}
     if(Array.isArray(r.s)&&r.s.length){ST=stFromRows(r.s);ls.set('stavba-struct',ST);cleanDrafts();renderDrafts()}
     const at=new Date().toLocaleString('cs-CZ',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'});
     ls.set('stavba-data',{D,at});setSync('Aktuální · '+at);renderAll();
@@ -317,7 +325,7 @@ function oblastFor(){return ''}
 let uid=1;
 function mkCost(o){return fill({kind:'n',id:uid++,datum:'',etapa:'',prubeh:'',castka:null,oblast:'',druh:'',poznamka:'',...o})}
 function mkTime(o){return fill({kind:'c',id:uid++,datum:'',etapa:'',prubeh:'',prijezd:'',odjezd:'',stavebnici:[{jmeno:ME,pocet:1}],oblast:'',typ:'',poznamka:'',...o})}
-function fill(d){return d}
+function fill(d){if(d.kind==='n'&&!d.druh&&d.etapa&&d.prubeh)d.druh=guessDruh(d.etapa,d.prubeh);return d}
 
 /* ---------- AI parser ---------- */
 async function aiParse(text){
@@ -330,15 +338,16 @@ Pravidla:
 - castka je číslo v Kč bez mezer.
 - stavebnici: pole {jmeno,pocet}. Uživatel je "${ME}" (já, sám). Známí lidé: ${K.lide.join(', ')}; Kuba = Jakub. Jiná jména přidej, jak zazněla.
 - etapa a prubeh (= činnost) vyber přesně ze seznamu (etapa: [činnosti]): ${JSON.stringify(Object.fromEntries(ST))}
+- druh (jen u n) vyber přesně ze seznamu: ${druhy().join(', ')}. Materiál = zůstane v domě, Spotřební materiál = spotřebuje se při práci.
 - poznamka: stručně a věcně, co se dělalo nebo koupilo, česky, vlastními slovy uživatele.
 - chybi: pole s názvy chybějících povinných polí. Povinné: n → datum, etapa, prubeh, castka; c → datum, etapa, prubeh, prijezd, odjezd.
-Vrať jen JSON: {"zaznamy":[{"kind":"n"|"c","datum":"","etapa":"","prubeh":"","castka":null,"prijezd":"","odjezd":"","stavebnici":[],"poznamka":"","chybi":[]}]}
+Vrať jen JSON: {"zaznamy":[{"kind":"n"|"c","datum":"","etapa":"","prubeh":"","castka":null,"druh":"","prijezd":"","odjezd":"","stavebnici":[],"poznamka":"","chybi":[]}]}
 Text uživatele: """${text}"""`;
   const v=await sample.json(prompt,{modelTier:'default'});
   const arr=(v&&v.zaznamy)||[];
   return arr.map(z=>{if(!cinn(z.etapa).includes(z.prubeh)){z.etapa=etapy().includes(z.etapa)?z.etapa:'';z.prubeh=''}
     const o={datum:pDate(z.datum)||'',etapa:z.etapa||'',prubeh:z.prubeh||'',poznamka:z.poznamka||text};
-    if(z.kind==='n')return mkCost({...o,castka:z.castka==null||z.castka===''?null:num(z.castka),});
+    if(z.kind==='n')return mkCost({...o,druh:druhy().includes(z.druh)?z.druh:guessDruh(o.etapa,o.prubeh),castka:z.castka==null||z.castka===''?null:num(z.castka),});
     const st=(z.stavebnici||[]).filter(x=>x&&x.jmeno).map(x=>({jmeno:String(x.jmeno),pocet:Math.max(1,parseInt(x.pocet)||1)}));
     return mkTime({...o,prijezd:tMin(z.prijezd)!=null?mTime(tMin(z.prijezd)):'',odjezd:tMin(z.odjezd)!=null?mTime(tMin(z.odjezd)):'',stavebnici:st.length?st:[{jmeno:ME,pocet:1}]})})}
 
@@ -365,8 +374,8 @@ $('tbtn').onclick=()=>{const s=ls.get('stavba-start',null);const n=new Date();co
 tick();setInterval(tick,30000);
 
 /* ---------- draft cards ---------- */
-const REQ={n:['datum','etapa','prubeh','castka'],c:['datum','etapa','prubeh','prijezd','odjezd']};
-const LBL={datum:'datum',etapa:'etapa',prubeh:'činnost',castka:'částka',prijezd:'příjezd',odjezd:'odjezd'};
+const REQ={n:['datum','etapa','prubeh','castka','druh'],c:['datum','etapa','prubeh','prijezd','odjezd']};
+const LBL={datum:'datum',etapa:'etapa',prubeh:'činnost',castka:'částka',druh:'druh nákladu',prijezd:'příjezd',odjezd:'odjezd'};
 function missing(d){return REQ[d.kind].filter(f=>d[f]===''||d[f]==null||(f==='castka'&&!(d.castka>0)))}
 function dur(d){const a=tMin(d.prijezd),b=tMin(d.odjezd);if(a==null||b==null)return null;return ((b-a)+1440)%1440/60}
 function opts(list,v,ph){return `<option value="">${esc(ph)}</option>`+list.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('')}
@@ -382,7 +391,8 @@ function card(d,i){
   h+=`<div class="grid"><div class="f${e('datum')}"><label>Datum</label><input type="date" data-i="${i}" data-f="datum" value="${esc(d.datum)}"><div class="chips"><button class="chip" data-a="set" data-i="${i}" data-f="datum" data-v="${iso(dd)}">Dnes</button><button class="chip" data-a="set" data-i="${i}" data-f="datum" data-v="${iso(y)}">Včera</button></div></div>
 <div class="f${e('etapa')}"><label>Etapa</label><select data-i="${i}" data-f="etapa">${opts(etapy(),d.etapa,'Vyber etapu')}</select></div>
 <div class="f${e('prubeh')}"><label>Činnost</label><select data-i="${i}" data-f="prubeh"${d.etapa?'':' disabled'}>${opts(pr,d.prubeh,d.etapa?'Vyber činnost':'Nejdřív etapa')}</select></div>`;
-  if(d.kind==='n')h+=`<div class="f${e('castka')}"><label>Částka (Kč)</label><input inputmode="decimal" data-i="${i}" data-f="castka" value="${d.castka??''}" placeholder="0"></div>`;
+  if(d.kind==='n')h+=`<div class="f${e('castka')}"><label>Částka (Kč)</label><input inputmode="decimal" data-i="${i}" data-f="castka" value="${d.castka??''}" placeholder="0"></div>
+<div class="f full${e('druh')}"><label>Druh nákladu</label><select data-i="${i}" data-f="druh">${opts(druhy().concat(d.druh&&!druhy().includes(d.druh)?[d.druh]:[]),d.druh,'Vyber druh')}</select>${d.druh&&druhPopis(d.druh)?`<div class="small mute dpop">${esc(druhPopis(d.druh))}</div>`:''}</div>`;
   else{const du=dur(d);h+=`<div class="full times"><div class="f${e('prijezd')}"><label>Příjezd</label>${tpick(i,'prijezd',d.prijezd)}</div>
 <div class="f${e('odjezd')}"><label>Odjezd</label>${tpick(i,'odjezd',d.odjezd)}</div>${du!=null?`<div class="dur full">${hh(du)} × ${d.stavebnici.reduce((s,x)=>s+x.pocet,0)} ${d.stavebnici.reduce((s,x)=>s+x.pocet,0)===1?'člověk':'lidé'} = ${hh(du*d.stavebnici.reduce((s,x)=>s+x.pocet,0))}</div>`:''}</div>
 <div class="full"><label>Kdo pracoval</label>${d.stavebnici.map((p,j)=>`<div class="ppl"><input list="ppl" data-i="${i}" data-p="${j}" value="${esc(p.jmeno)}" aria-label="Jméno"><div class="step"><button data-a="pc" data-i="${i}" data-p="${j}" data-s="-1" aria-label="méně">−</button><span>${p.pocet}</span><button data-a="pc" data-i="${i}" data-p="${j}" data-s="1" aria-label="více">+</button></div></div>`).join('')}<button class="chip" data-a="addp" data-i="${i}">+ Přidat člověka</button></div>`}
@@ -418,6 +428,7 @@ function onField(e){const el=e.target;const i=+el.dataset.i;if(isNaN(i)||!drafts
   if(f==='prijezd'||f==='odjezd'){if(e.type==='input'){const dg=v.replace(/\D/g,'');d[f]=v;snap();return}const dg=v.replace(/\D/g,'');v=dg.length>=3?mTime((+dg.slice(0,-2))*60+(+dg.slice(-2))):dg?mTime((+dg)*60):''}
   d[f]=v;
   if(f==='etapa')d.prubeh='';
+  if(f==='prubeh'&&d.kind==='n'&&!d.druh&&v)d.druh=guessDruh(d.etapa,v);
   if((e.type==='change'&&f!=='poznamka'&&f!=='castka')||f==='etapa'||f==='prubeh')refresh(i);
   snap()}
 $('dlist').addEventListener('change',onField);
@@ -556,11 +567,16 @@ function renderStats(){
   bars('bOblK',byE(N,x=>x.castka),kc);
   bars('bOblH',byE(C,x=>x.celkem),hh,true);
   bars('bDruh',group(N,'prubeh',x=>x.castka).slice(0,15),kc);
+  druhBars(N);
   bars('bTyp',group(C,'prubeh',x=>x.celkem).slice(0,15),hh,true);
   const pl={};C.forEach(x=>{const parts=String(x.stavebnici).split(',').map(s=>s.trim()).filter(Boolean);const du=x.lide?x.celkem/x.lide:x.celkem;parts.forEach(p=>{const m=p.match(/^(.*?)\s*\((\d+)\)$/);const n=m?m[1]:p,c=m?+m[2]:1;pl[n]=(pl[n]||0)+du*c})});
   bars('bLide',Object.entries(pl).sort((a,b)=>b[1]-a[1]),hh,true);
   $('top').innerHTML=[...N].sort((a,b)=>b.castka-a.castka).slice(0,10).map(x=>`<li data-id="${x.id}"><span class="tn">${esc(x.prubeh)}</span><span class="ta">${esc(kc(x.castka))}</span><span class="td">${esc(fmtD(x.datum))} · ${esc(String(x.poznamka).replace(/^\[doplněno[^\]]*\]\s*/,''))}</span></li>`).join('');
   drawCharts(N,C)}
+function druhBars(N){const G=group(N,x=>x.druh||'Nezařazeno',x=>x.castka),mx=Math.max(1,...G.map(r=>r[1])),sum=G.reduce((s,r)=>s+r[1],0)||1;
+  const ord=e=>{const i=etapy().indexOf(e);return i<0?99:i};
+  $('bDruhN').innerHTML=G.map(([k,v])=>{const L=N.filter(x=>(x.druh||'Nezařazeno')===k);const E=group(L,'etapa',x=>x.castka).sort((a,b)=>ord(a[0])-ord(b[0]));const em=Math.max(1,...E.map(r=>r[1]));
+    return `<details class="dr"><summary class="row"><span>${esc(k)} <span class="mute small">${Math.round(v/sum*100)} % · ${L.length}×</span></span><div class="tr"><div style="width:${(v/mx*100).toFixed(1)}%"></div></div><span class="v">${esc(kc(v))}</span></summary><div class="sub">${E.map(([e,w])=>`<div class="row"><span>${esc(e)}</span><div class="tr alt"><div style="width:${(w/em*100).toFixed(1)}%"></div></div><span class="v">${esc(kc(w))}</span></div>`).join('')}</div></details>`}).join('')||'<p class="mute">Zatím žádná data.</p>'}
 $('top').onclick=e=>{const li=e.target.closest('li[data-id]');if(li)editRec('n',+li.dataset.id)};
 $('yearSel').onchange=e=>{year=e.target.value;ls.set('stavba-year',year);renderStats()};
 function months(N,C){const all=N.concat(C).map(x=>x.datum.slice(0,7)).filter(Boolean).sort();if(!all.length)return[];const out=[];let [y,m]=all[0].split('-').map(Number);const [ey,em]=all[all.length-1].split('-').map(Number);while(y<ey||(y===ey&&m<=em)){out.push(y+'-'+pad(m));m++;if(m>12){m=1;y++}}return out}
@@ -626,9 +642,9 @@ $('gran').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.g===TL
 let rk='all',rlim=60;
 function renderRecs(){const q=norm($('q').value);
   let L=[];if(rk!=='c')L=L.concat(D.n.map(x=>({...x,k:'n'})));if(rk!=='n')L=L.concat(D.c.map(x=>({...x,k:'c'})));
-  if(q)L=L.filter(x=>norm(x.etapa+' '+x.prubeh+' '+x.poznamka+' '+(x.stavebnici||'')).includes(q));
+  if(q)L=L.filter(x=>norm(x.etapa+' '+x.prubeh+' '+(x.druh||'')+' '+x.poznamka+' '+(x.stavebnici||'')).includes(q));
   L.sort((a,b)=>b.datum.localeCompare(a.datum)||b.id-a.id);
-  $('rlist').innerHTML=L.slice(0,rlim).map(x=>`<div class="rec" data-k="${x.k}" data-id="${x.id}" role="button" tabindex="0"><span class="d">${esc(fmtD(x.datum))}</span><span class="t">${esc(x.prubeh)} <span class="mute small">· ${esc(x.etapa)}</span></span><span class="a">${x.k==='n'?esc(kc(x.castka)):esc(x.prijezd+'–'+x.odjezd+' · '+hh(x.celkem))}</span><span class="n">${esc(String(x.poznamka).replace(/^\[doplněno[^\]]*\]\s*/,''))}</span></div>`).join('')||'<p class="mute">Nic nenalezeno.</p>';
+  $('rlist').innerHTML=L.slice(0,rlim).map(x=>`<div class="rec" data-k="${x.k}" data-id="${x.id}" role="button" tabindex="0"><span class="d">${esc(fmtD(x.datum))}</span><span class="t">${esc(x.prubeh)} <span class="mute small">· ${esc(x.etapa)}${x.k==='n'&&x.druh?' · '+esc(x.druh):''}</span></span><span class="a">${x.k==='n'?esc(kc(x.castka)):esc(x.prijezd+'–'+x.odjezd+' · '+hh(x.celkem))}</span><span class="n">${esc(String(x.poznamka).replace(/^\[doplněno[^\]]*\]\s*/,''))}</span></div>`).join('')||'<p class="mute">Nic nenalezeno.</p>';
   $('more').classList.toggle('hide',L.length<=rlim)}
 $('q').oninput=()=>{rlim=60;renderRecs()};
 document.querySelector('.flt').onclick=e=>{const b=e.target.closest('button[data-k]');if(!b)return;rk=b.dataset.k;document.querySelectorAll('.flt .chip').forEach(c=>c.classList.toggle('on',c===b));rlim=60;renderRecs()};
