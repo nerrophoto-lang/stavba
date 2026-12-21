@@ -169,8 +169,9 @@ nav.tabs button.on{opacity:1;box-shadow:inset 0 3px 0 var(--acc)}
 </div>
 <h2>Práce a počasí</h2>
 <div class="wxk" id="wxk"></div>
-<div class="cbox"><canvas id="chWx"></canvas></div>
-<p class="small mute">Sloupce = hodiny práce v měsíci, čáry = průměrná nejnižší a nejvyšší teplota ve dnech, kdy se pracovalo.</p>
+<div class="gbar"><div class="chips" id="wxGran"><button class="chip" data-g="y">Rok</button><button class="chip on" data-g="m">Měsíc</button><button class="chip" data-g="w">Týden</button><button class="chip" data-g="d">Den</button></div><div class="gnav"><button id="wxPrev" aria-label="Dozadu">‹</button><span id="wxRange"></span><button id="wxNext" aria-label="Dopředu">›</button></div></div>
+<div class="cbox" id="chWxBox"><canvas id="chWx"></canvas></div>
+<p class="small mute">Sloupce = hodiny práce, čáry = nejnižší a nejvyšší teplota (u roku, měsíce a týdne průměr ze dnů, kdy se pracovalo). Ťukni na sloupec – ukáže podrobnosti.</p>
 <div class="two">
 <div><h2>Hodiny podle počasí</h2><div class="bars" id="bWx"></div></div>
 <div><h2>Hodiny podle teploty</h2><div class="bars" id="bWxT"></div><p class="small mute">Podle nejvyšší denní teploty.</p></div>
@@ -623,10 +624,51 @@ function renderWx(C){
   $('wxk').innerHTML=ds.length?[['V mrazu',hh(fr),frD+' dní pod nulou'],['Celý den mráz',hh(ice),iceD+' dní, max. pod nulou'],['V dešti či sněhu',hh(wet),wetD+' dní se srážkami'],['Ve vedru',hh(hot),hotD+' dní nad 30 °C'],['Nejchladnější den',cold?t(cold[1]):'–',cold?fmtD(cold[0]):''],['Nejteplejší den',warm?t(warm[1]):'–',warm?fmtD(warm[0]):'']].map(k=>`<div><span>${esc(k[0])}</span><b>${esc(k[1])}</b><i>${esc(k[2])}</i></div>`).join(''):'<p class="mute">Počasí zatím není načtené.</p>';
   bars('bWx',Object.entries(cat).sort((a,b)=>b[1]-a[1]),hh,true);
   bars('bWxT',Object.entries(tb).filter(r=>r[1]>0),hh,true);
-  const ms=months([],C),P=pal(),lab=ms.map(mm=>{const[y,m]=mm.split('-');return (+m)+'/'+y.slice(2)});
-  const avg=(mm,f)=>{const v=ds.filter(d=>d.startsWith(mm)).map(d=>wxDay(d)[f]).filter(x=>x!=null);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length*10)/10:null};
-  const h=ms.map(mm=>Math.round(C.filter(x=>x.datum.startsWith(mm)).reduce((s,x)=>s+x.celkem,0)*10)/10);
-  charts.w=new Chart($('chWx'),{data:{labels:lab,datasets:[{type:'bar',label:'Hodiny práce',data:h,backgroundColor:P.hrs,yAxisID:'y1',borderRadius:3,order:2},{type:'line',label:'Max. teplota',data:ms.map(m=>avg(m,'mx')),borderColor:'#e5484d',backgroundColor:'#e5484d',pointRadius:2,spanGaps:true,yAxisID:'y',order:1},{type:'line',label:'Min. teplota',data:ms.map(m=>avg(m,'mn')),borderColor:'#3fb6c9',backgroundColor:'#3fb6c9',pointRadius:2,spanGaps:true,yAxisID:'y',order:1}]},options:{maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top',align:'start'},tooltip:{callbacks:{label:c=>c.dataset.yAxisID==='y1'?' '+hh(c.raw):' '+c.dataset.label+': '+(c.raw==null?'–':c.raw.toLocaleString('cs-CZ')+' °C')}}},scales:{y:{ticks:{callback:v=>v+' °C'}},y1:{beginAtZero:true,position:'right',grid:{display:false},ticks:{callback:v=>v+' h'}},x:{grid:{display:false},ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:innerWidth<600?6:12}}}}})}
+  WT.C=C;WT.ds=ds;WT.byD=byD;WT.end=null;if(charts.w){charts.w.destroy();charts.w=null}drawWT()}
+const WT={g:'m',end:null,C:[],ds:[],byD:{},win:{y:99,m:24,w:16,d:14}};
+function wtBuckets(g){const all=WT.C.map(x=>x.datum).filter(Boolean).sort();if(!all.length)return[];
+  const a=tlKey(all[0],g),b=tlKey(all[all.length-1],g),out=[];
+  if(g==='y'){for(let y=+a;y<=+b;y++)out.push(String(y))}
+  else if(g==='m'){let[y,m]=a.split('-').map(Number);const[ey,em]=b.split('-').map(Number);while(y<ey||(y===ey&&m<=em)){out.push(y+'-'+pad(m));if(++m>12){m=1;y++}}}
+  else{const st=g==='w'?7:1;for(let t=dUTC(a);t<=dUTC(b);t+=st*DAY)out.push(isoU(t))}
+  return out}
+let wtAll=[];
+function drawWT(){
+  if(!window.Chart)return;
+  const g=WT.g,keys=wtBuckets(g);wtAll=keys;
+  const H={},S={};WT.C.forEach(x=>{if(!x.datum)return;const q=tlKey(x.datum,g);H[q]=(H[q]||0)+x.celkem});
+  WT.ds.forEach(d=>{const q=tlKey(d,g),w=wxDay(d);const o=S[q]||(S[q]={mn:[],mx:[],sr:0,days:0});o.days++;if(w.mn!=null)o.mn.push(w.mn);if(w.mx!=null)o.mx.push(w.mx);o.sr+=w.sr});
+  const av=v=>v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length*10)/10:null;
+  const win=Math.min(WT.win[g],keys.length)||1;
+  if(WT.end==null||WT.end>keys.length)WT.end=keys.length;if(WT.end<win)WT.end=win;
+  const ks=keys.slice(WT.end-win,WT.end);
+  $('wxPrev').disabled=WT.end-win<=0;$('wxNext').disabled=WT.end>=keys.length;
+  $('wxRange').textContent=ks.length?(ks.length===1?tlTip(ks[0],g):tlTip(ks[0],g).replace(/^Týden od /,'')+' – '+(g==='w'?fmtD(isoU(dUTC(ks[ks.length-1])+6*DAY)):tlTip(ks[ks.length-1],g).replace(/^Rok /,''))):'';
+  $('wxGran').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.g===g));
+  const lab=ks.map(k=>tlLab(k,g)),h=ks.map(q=>Math.round((H[q]||0)*100)/100),mx=ks.map(q=>S[q]?av(S[q].mx):null),mn=ks.map(q=>S[q]?av(S[q].mn):null);
+  const pr=g==='d'||g==='w'||g==='y'?3:2;
+  if(charts.w){const c=charts.w;c.data.labels=lab;c.data.datasets[0].data=h;c.data.datasets[1].data=mx;c.data.datasets[2].data=mn;c.data.datasets[1].pointRadius=c.data.datasets[2].pointRadius=pr;c.$keys=ks;c.$S=S;c.update('none');return}
+  const P=pal();
+  charts.w=new Chart($('chWx'),{data:{labels:lab,datasets:[{type:'bar',label:'Hodiny práce',data:h,backgroundColor:P.hrs,yAxisID:'y1',borderRadius:3,order:2},{type:'line',label:'Max. teplota',data:mx,borderColor:'#e5484d',backgroundColor:'#e5484d',pointRadius:pr,spanGaps:true,yAxisID:'y',order:1},{type:'line',label:'Min. teplota',data:mn,borderColor:'#3fb6c9',backgroundColor:'#3fb6c9',pointRadius:pr,spanGaps:true,yAxisID:'y',order:1}]},options:{maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top',align:'start'},tooltip:{callbacks:{
+    title:it=>it.length?tlTip(charts.w.$keys[it[0].dataIndex],WT.g):'',
+    afterTitle:it=>{if(!it.length)return'';const k=charts.w.$keys[it[0].dataIndex],o=charts.w.$S[k];if(WT.g==='d'){const w=WX[k];if(!w)return'';const t=[wIco(w[1])+' '+w[1]];if(Number(w[4])>0)t.push(wNum(w[4],1)+' mm');if(Number(w[5])>0)t.push('sníh '+wNum(w[5],1)+' cm');if(w[6]!==''&&w[6]!=null)t.push('vítr '+wNum(w[6],0)+' km/h');return t.join(' · ')}
+      return o?o.days+' prac. dní'+(o.sr>0?' · srážky '+wNum(o.sr,1)+' mm':''):''},
+    label:c=>c.dataset.yAxisID==='y1'?' '+hh(c.raw):' '+c.dataset.label+(WT.g==='d'?'':' (průměr)')+': '+(c.raw==null?'–':c.raw.toLocaleString('cs-CZ')+' °C')}}},scales:{y:{ticks:{callback:v=>v+' °C'}},y1:{beginAtZero:true,position:'right',grid:{display:false},ticks:{callback:v=>v+' h'}},x:{grid:{display:false},ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:innerWidth<600?6:12}}}}});
+  charts.w.$keys=ks;charts.w.$S=S}
+function wtShift(n){const win=Math.min(WT.win[WT.g],wtAll.length);WT.end=Math.max(win,Math.min(wtAll.length,(WT.end||wtAll.length)+n));drawWT()}
+$('wxPrev').onclick=()=>wtShift(-Math.max(1,Math.round(WT.win[WT.g]/2)));
+$('wxNext').onclick=()=>wtShift(Math.max(1,Math.round(WT.win[WT.g]/2)));
+$('wxGran').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.g===WT.g)return;
+  const ks=charts.w&&charts.w.$keys,mid=ks&&ks.length?ks[ks.length-1]:null;
+  WT.g=b.dataset.g;const keys=wtBuckets(WT.g);let end=keys.length;
+  if(mid){const k2=tlKey(mid.length===4?mid+'-12-31':mid.length===7?mid+'-28':mid,WT.g);const i=keys.indexOf(k2);if(i>=0)end=i+1}
+  WT.end=end;if(charts.w){charts.w.destroy();charts.w=null}drawWT()};
+(()=>{const box=$('chWxBox');let x0=null;
+  box.addEventListener('pointerdown',e=>{x0=e.clientX});
+  box.addEventListener('pointermove',e=>{if(x0==null||!charts.w)return;const ks=charts.w.$keys.length||1,step=box.clientWidth/ks,n=Math.trunc((e.clientX-x0)/step);if(n){x0+=n*step;wtShift(-n)}});
+  const up=()=>{x0=null};box.addEventListener('pointerup',up);box.addEventListener('pointercancel',up);box.addEventListener('pointerleave',up);
+  box.addEventListener('wheel',e=>{if(Math.abs(e.deltaX)>Math.abs(e.deltaY)&&Math.abs(e.deltaX)>4){e.preventDefault();wtShift(e.deltaX>0?1:-1)}},{passive:false});
+  box.tabIndex=0;box.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')wtShift(-1);if(e.key==='ArrowRight')wtShift(1)})})();
 /* ---------- timeline chart (rok / měsíc / týden / den) ---------- */
 const TL={g:'m',end:null,N:[],C:[],win:{y:99,m:24,w:16,d:14}};
 const dUTC=s=>{const[a,b,c]=s.split('-').map(Number);return Date.UTC(a,b-1,c)};
