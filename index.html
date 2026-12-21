@@ -143,6 +143,8 @@ nav.tabs button.on{opacity:1;box-shadow:inset 0 3px 0 var(--acc)}
 .bars details.dr>summary{cursor:pointer;list-style:none}.bars details.dr>summary::-webkit-details-marker{display:none}.bars details.dr[open]>summary{font-weight:600}.bars .sub{padding:0 0 6px 14px;border-left:3px solid var(--line);margin:4px 0 8px}.bars .sub .row{font-size:13px;padding:5px 0}.dpop{margin-top:4px}
 .bars .v{font-variant-numeric:tabular-nums;font-weight:600;text-align:end;white-space:nowrap}
 .top li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}.top .tn{font-weight:700;overflow-wrap:anywhere}.top .ta{font-weight:700;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}.top .td{grid-column:1/-1;font-size:13px;color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.wxk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0 14px}@media (min-width:760px){.wxk{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.wxk div{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.wxk span{display:block;font-size:13px;color:var(--mute)}.wxk b{display:block;font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}.wxk i{display:block;font-style:normal;font-size:12px;color:var(--mute)}
 .top ol{padding:0;margin:0;list-style:none}
 </style>
 <main id="v-prehled" class="hide">
@@ -164,6 +166,14 @@ nav.tabs button.on{opacity:1;box-shadow:inset 0 3px 0 var(--acc)}
 <div><h2>Peníze podle činnosti</h2><div class="bars" id="bDruh"></div></div>
 <div><h2>Hodiny podle činnosti</h2><div class="bars" id="bTyp"></div>
 <h2>Kdo pracoval</h2><div class="bars" id="bLide"></div></div>
+</div>
+<h2>Práce a počasí</h2>
+<div class="wxk" id="wxk"></div>
+<div class="cbox"><canvas id="chWx"></canvas></div>
+<p class="small mute">Sloupce = hodiny práce v měsíci, čáry = průměrná nejnižší a nejvyšší teplota ve dnech, kdy se pracovalo.</p>
+<div class="two">
+<div><h2>Hodiny podle počasí</h2><div class="bars" id="bWx"></div></div>
+<div><h2>Hodiny podle teploty</h2><div class="bars" id="bWxT"></div><p class="small mute">Podle nejvyšší denní teploty.</p></div>
 </div>
 <h2>Největší výdaje</h2><div class="top"><ol id="top"></ol></div>
 <p class="small mute">Etapy a činnosti si upravíš po ťuknutí na domeček. Hodiny = (odjezd − příjezd) × počet lidí.</p>
@@ -592,9 +602,31 @@ function drawCharts(N,C){
   const lab=ms.map(mm=>{const[y,m]=mm.split('-');return (+m)+'/'+y.slice(2)});
   Chart.defaults.color=ink;Chart.defaults.font.family='Inter, sans-serif';Chart.defaults.borderColor=line;Chart.defaults.scale.grid.color=line;Chart.defaults.font.size=innerWidth<600?11:12;Chart.defaults.plugins.legend.labels.boxWidth=14;
   Object.values(charts).forEach(c=>c&&c.destroy());charts={};
-  TL.N=N;TL.C=C;TL.acc=acc;TL.dark=dark;TL.end=null;drawTL();
+  TL.N=N;TL.C=C;TL.acc=acc;TL.dark=dark;TL.end=null;drawTL();renderWx(C);
   charts.c=new Chart($('chCum'),{type:'line',data:{labels:lab,datasets:[{label:'Náklady celkem',data:ck,borderColor:acc,backgroundColor:'rgba(255,106,19,.15)',fill:true,pointRadius:0,tension:.2}]},options:{maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+kc(c.raw)}}},scales:{y:{ticks:{callback:v=>(v/1e6).toLocaleString('cs-CZ')+' mil.'}},x:{grid:{display:false},ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:innerWidth<600?6:10}}}}})}
 
+
+/* ---------- práce a počasí ---------- */
+function wxDay(d){const w=WX[d];if(!w)return null;const n=v=>{const x=Number(String(v).replace(',','.'));return v===''||v==null||!isFinite(x)?null:x};return{p:String(w[1]||''),mn:n(w[2]),mx:n(w[3]),sr:n(w[4])||0,sn:n(w[5])||0,vi:n(w[6])}}
+function wxCat(p){return /bouř/.test(p)?'⛈️ Bouřky':/sníh|sněž|sněhov/.test(p)?'🌨️ Sněžení':/déšť|přeháň|mrholen/.test(p)?'🌧️ Déšť':/mlha/.test(p)?'🌫️ Mlha':/zataž/.test(p)?'☁️ Zataženo':/polojasno/.test(p)?'⛅ Polojasno':'☀️ Jasno'}
+function renderWx(C){
+  const byD={};C.forEach(x=>{if(x.datum)byD[x.datum]=(byD[x.datum]||0)+x.celkem});
+  const ds=Object.keys(byD).filter(d=>WX[d]);let fr=0,frD=0,ice=0,iceD=0,wet=0,wetD=0,hot=0,hotD=0,cold=null,warm=null;
+  const cat={},tb={'pod 0 °C':0,'0 až 10 °C':0,'10 až 20 °C':0,'20 až 30 °C':0,'nad 30 °C':0};
+  ds.forEach(d=>{const w=wxDay(d),h=byD[d];
+    if(w.mn!=null&&w.mn<0){fr+=h;frD++}if(w.mx!=null&&w.mx<0){ice+=h;iceD++}
+    if(w.sr>=1||w.sn>0){wet+=h;wetD++}if(w.mx!=null&&w.mx>=30){hot+=h;hotD++}
+    if(w.mn!=null&&(!cold||w.mn<cold[1]))cold=[d,w.mn];if(w.mx!=null&&(!warm||w.mx>warm[1]))warm=[d,w.mx];
+    const c=wxCat(w.p);cat[c]=(cat[c]||0)+h;
+    if(w.mx!=null){const k=w.mx<0?'pod 0 °C':w.mx<10?'0 až 10 °C':w.mx<20?'10 až 20 °C':w.mx<30?'20 až 30 °C':'nad 30 °C';tb[k]+=h}});
+  const t=v=>(Math.round(v)).toLocaleString('cs-CZ')+' °C';
+  $('wxk').innerHTML=ds.length?[['V mrazu',hh(fr),frD+' dní pod nulou'],['Celý den mráz',hh(ice),iceD+' dní, max. pod nulou'],['V dešti či sněhu',hh(wet),wetD+' dní se srážkami'],['Ve vedru',hh(hot),hotD+' dní nad 30 °C'],['Nejchladnější den',cold?t(cold[1]):'–',cold?fmtD(cold[0]):''],['Nejteplejší den',warm?t(warm[1]):'–',warm?fmtD(warm[0]):'']].map(k=>`<div><span>${esc(k[0])}</span><b>${esc(k[1])}</b><i>${esc(k[2])}</i></div>`).join(''):'<p class="mute">Počasí zatím není načtené.</p>';
+  bars('bWx',Object.entries(cat).sort((a,b)=>b[1]-a[1]),hh,true);
+  bars('bWxT',Object.entries(tb).filter(r=>r[1]>0),hh,true);
+  const ms=months([],C),P=pal(),lab=ms.map(mm=>{const[y,m]=mm.split('-');return (+m)+'/'+y.slice(2)});
+  const avg=(mm,f)=>{const v=ds.filter(d=>d.startsWith(mm)).map(d=>wxDay(d)[f]).filter(x=>x!=null);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length*10)/10:null};
+  const h=ms.map(mm=>Math.round(C.filter(x=>x.datum.startsWith(mm)).reduce((s,x)=>s+x.celkem,0)*10)/10);
+  charts.w=new Chart($('chWx'),{data:{labels:lab,datasets:[{type:'bar',label:'Hodiny práce',data:h,backgroundColor:P.hrs,yAxisID:'y1',borderRadius:3,order:2},{type:'line',label:'Max. teplota',data:ms.map(m=>avg(m,'mx')),borderColor:'#e5484d',backgroundColor:'#e5484d',pointRadius:2,spanGaps:true,yAxisID:'y',order:1},{type:'line',label:'Min. teplota',data:ms.map(m=>avg(m,'mn')),borderColor:'#3fb6c9',backgroundColor:'#3fb6c9',pointRadius:2,spanGaps:true,yAxisID:'y',order:1}]},options:{maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top',align:'start'},tooltip:{callbacks:{label:c=>c.dataset.yAxisID==='y1'?' '+hh(c.raw):' '+c.dataset.label+': '+(c.raw==null?'–':c.raw.toLocaleString('cs-CZ')+' °C')}}},scales:{y:{ticks:{callback:v=>v+' °C'}},y1:{beginAtZero:true,position:'right',grid:{display:false},ticks:{callback:v=>v+' h'}},x:{grid:{display:false},ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:innerWidth<600?6:12}}}}})}
 /* ---------- timeline chart (rok / měsíc / týden / den) ---------- */
 const TL={g:'m',end:null,N:[],C:[],win:{y:99,m:24,w:16,d:14}};
 const dUTC=s=>{const[a,b,c]=s.split('-').map(Number);return Date.UTC(a,b-1,c)};
