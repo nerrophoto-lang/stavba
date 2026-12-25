@@ -58,7 +58,7 @@ nav.tabs button.on{opacity:1;box-shadow:inset 0 3px 0 var(--acc)}
 #keyDlg>div,.dlg>div{background:var(--bg);color:var(--ink);border-radius:16px;padding:20px;max-width:420px;width:100%}
 #keyDlg h3,.dlg h3{font-size:22px;margin-bottom:8px}#keyMsg{color:var(--bad);font-weight:600;min-height:1.2em}</style>
 <header><div class="wrap"><h1>Moje stavba<button id="settings" aria-label="Nastavení" title=""><svg viewBox="-.5 0 15.4 6.1" aria-hidden="true"><path fill="currentColor" d="M0 6V3.42L-.35 3.55 3.26.34 7.04 2.99 10.88 1.2 14.75 3.02H14.42V6Z"/></svg></button></h1><div style="text-align:end"><div id="sync">Načítám data…</div></div></div></header>
-<div id="menuDlg" class="hide dlg"><div><h3>Nastavení</h3><div style="display:grid;gap:10px;margin-top:12px"><button class="btn pri" id="mEtapy">Etapy a činnosti</button><button class="btn" id="mTheme">Vzhled: světlý</button><button class="btn" id="mKey">Tajný klíč</button><button class="btn" id="mClose">Zavřít</button></div><p class="small mute" style="margin:12px 0 0;text-align:center">Verze aplikace 10</p></div></div>
+<div id="menuDlg" class="hide dlg"><div><h3>Nastavení</h3><div style="display:grid;gap:10px;margin-top:12px"><button class="btn pri" id="mEtapy">Etapy a činnosti</button><button class="btn" id="mTheme">Vzhled: světlý</button><button class="btn" id="mKey">Tajný klíč</button><button class="btn" id="mClose">Zavřít</button></div><p class="small mute" style="margin:12px 0 0;text-align:center">Verze aplikace 11</p></div></div>
 <div id="moveDlg" class="hide dlg"><div><h3 id="mvT">Přesunout záznamy</h3><p id="mvP"></p><label>Do etapy</label><select id="mvE"></select><label id="mvCL" style="margin-top:10px;display:block">Do činnosti</label><select id="mvC"></select><p class="small mute" id="mvN"></p><div class="cfoot"><button class="btn" id="mvNo">Zrušit</button><button class="btn pri" id="mvOk">Přesunout a smazat</button></div></div></div>
 <div id="keyDlg" class="hide"><div><h3>Připojení k tabulce</h3><p class="mute">Zadej svůj tajný klíč. Stačí jednou na každém zařízení.</p>
 <label for="keyIn">Tajný klíč</label><input id="keyIn" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="xxxxx-xxxxx-xxxxx-xxxxx-xxxxx">
@@ -833,25 +833,64 @@ function fStrip(datum){const a=(FD[datum]||[]).filter(x=>MINI.has(x[1]));if(!a.l
 let fL=[],fBack=null;
 function fShow(list,c){fL=list;fi=Math.max(0,list.findIndex(x=>x[0]===c));fBack=document.activeElement;$('fDlg').classList.remove('hide');document.body.style.overflow='hidden';fDraw();$('fClose').focus()}
 function fHide(){$('fDlg').classList.add('hide');document.body.style.overflow='';fStop();$('fPic').innerHTML='';fi=-1;if(fBack&&fBack.isConnected)fBack.focus({preventScroll:true})}
-// video se stáhne po částech přes spojku, přehraje se přímo tady a nic se neukládá natrvalo
-const V_MAX=200*1048576,fVid=new Map();let fVRun=0;
-function fStop(){fVRun++;const v=$('fPic').querySelector('video');if(v){v.pause();v.removeAttribute('src');v.load()}}
+// Video se stahuje po částech přes spojku. Zmenšené kopie (k=1) se přehrávají už během stahování, originál až celý. Do zařízení se neukládá.
+const fVid=new Map();let fVRun=0;
+const V_PRVNI=1536*1024,V_DALSI=4*1048576,V_NAPRED=60;
+function fStop(){fVRun++;const v=$('fPic').querySelector('video');if(v){v.pause();v.removeAttribute('src');v.load();v.remove()}}
 const b64b=t=>{const b=atob(t),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
-async function fVPart(id,o,run){for(let n=0;;n++){if(run!==fVRun)throw new Error('stop');try{const j=await fApi('action=video&id='+encodeURIComponent(id)+'&o='+o);if(typeof j.d!=='string')throw new Error('stara');return {b:new Blob([b64b(j.d)]),n:j.n,c:j.c}}catch(e){if(n>=2||e.message==='stara'||e.message==='nokey')throw e;await new Promise(r=>setTimeout(r,1000*(n+1)))}}}
-async function fVLoad(id,run,say){if(fVid.has(id))return fVid.get(id);
-  const a=await fVPart(id,0,run);if(a.c>V_MAX)throw new Error('velke');
-  const parts=[a.b],todo=[];for(let o=a.n,i=1;o<a.c;o+=a.n,i++)todo.push([i,o]);let got=a.b.size;const pr=()=>say(Math.min(99,Math.round(got/a.c*100)),a.c);pr();
-  await Promise.all([0,1,2].map(async()=>{while(todo.length){const [i,o]=todo.shift();const p=await fVPart(id,o,run);parts[i]=p.b;got+=p.b.size;if(run===fVRun)pr()}}));
-  if(run!==fVRun)throw new Error('stop');if(got!==a.c)throw new Error('neúplné');
-  const u=URL.createObjectURL(new Blob(parts,{type:'video/mp4'}));fVid.set(id,u);if(fVid.size>2){const k=fVid.keys().next().value;URL.revokeObjectURL(fVid.get(k));fVid.delete(k)}return u}
+async function fVPart(q,run){for(let n=0;;n++){if(run!==fVRun)throw new Error('stop');try{const j=await fApi('action=video&'+q);if(typeof j.d!=='string')throw new Error('stara');return {u:b64b(j.d),n:j.n,c:j.c,k:j.k}}catch(e){if(n>=2||e.message==='stara'||e.message==='nokey')throw e;await new Promise(r=>setTimeout(r,1000*(n+1)))}}}
+// z hlavičky videa zjistí kodek a délku
+function fVHead(u){const D=new DataView(u.buffer,u.byteOffset,u.byteLength),t=o=>String.fromCharCode(u[o],u[o+1],u[o+2],u[o+3]);let moov=null,dur=0;
+  for(let o=0;o+8<=u.length;){const l=D.getUint32(o),y=t(o+4);if(l<8||y==='moof'||o+l>u.length)break;if(y==='moov')moov=[o,o+l];
+    if(y==='sidx'){const w=u[o+8]?8:4,ts=D.getUint32(o+16),p=o+20+2*w,n=D.getUint16(p+2);let d=0;for(let i=0;i<n;i++)d+=D.getUint32(p+4+i*12+4);dur=Math.max(dur,d/ts)}
+    o+=l}
+  if(!moov||!dur)return null;let c=[],mp4a=false;const h=x=>x.toString(16);
+  for(let o=moov[0];o<moov[1]-20;o++){const y=t(o);
+    if(y==='hvcC'){const q=o+4,b1=u[q+1];let f=D.getUint32(q+2),r=0;for(let i=0;i<32;i++){r=r*2+(f&1);f>>>=1}
+      const cons=[...u.slice(q+6,q+12)];while(cons.length&&!cons[cons.length-1])cons.pop();const z='hvc1.'+['','A','B','C'][b1>>6]+(b1&31)+'.'+h(r)+'.',k=u[q+12]+cons.map(x=>'.'+h(x)).join('');c=b1&32?[z+'H'+k,z+'L'+k]:[z+'L'+k]}
+    if(y==='avcC')c=['avc1.'+[1,2,3].map(i=>h(u[o+4+i]).padStart(2,'0')).join('')];
+    if(y==='mp4a')mp4a=true}
+  return c.length?{dur,mime:c.map(x=>'video/mp4; codecs="'+x+(mp4a?',mp4a.40.2':'')+'"')}:null}
 async function fPlay(x){const P=$('fPic'),b=$('fPlay');if(!b||b.disabled)return;const id=x[1];let n=P.querySelector('i');if(!n){n=document.createElement('i');P.append(n)}
   if(navigator.onLine===false&&!fVid.has(id)){n.textContent='Video potřebuje signál';return}
-  const run=++fVRun;b.disabled=true;b.textContent='Načítám…';n.textContent='';
-  try{const u=await fVLoad(id,run,(p,c)=>{b.textContent=p+' %';n.textContent='Stahuji video, '+Math.max(1,Math.round(c/1048576))+' MB'});if(run!==fVRun)return;
-    const v=document.createElement('video');v.controls=true;v.playsInline=true;v.setAttribute('playsinline','');v.onerror=()=>{if(run!==fVRun)return;v.remove();b.remove();n.textContent='Tohle zařízení video nepřehraje. Zkus ho otevřít na Disku.'};
-    v.src=u;P.append(v);b.remove();n.textContent='';v.play().catch(()=>{})}
-  catch(e){if(run!==fVRun)return;fVRun++;b.disabled=false;b.textContent='▶ Přehrát';n.textContent=e.message==='velke'?'Video je moc velké, otevři ho na Disku':e.message==='stara'?'Chybí nová verze spojky (6)':navigator.onLine===false?'Vypadl signál, zkus to znovu':'Video se nenačetlo, zkus to znovu'}}
-$('fPic').addEventListener('click',e=>{if(e.target.id==='fPlay'&&fL[fi])fPlay(fL[fi])});
+  const run=++fVRun,ok=()=>run===fVRun;b.disabled=true;b.textContent='Načítám…';n.textContent='';
+  // prvek se musí spustit hned při ťuknutí, jinak iPhone přehrání se zvukem nedovolí
+  const v=document.createElement('video');v.controls=true;v.playsInline=true;v.setAttribute('playsinline','');v.disableRemotePlayback=true;v.style.opacity=0;v.style.pointerEvents='none';P.append(v);
+  const go=()=>{const p=v.play();if(p)p.catch(()=>{})};
+  const show=()=>{if(!ok()||!b.isConnected)return;v.style.opacity='';v.style.pointerEvents='';b.remove()};
+  let celek=null,zeCelku=false,ms=null;
+  const naCelek=()=>{if(!ok()||zeCelku||!celek)return;zeCelku=true;const t=v.currentTime||0,hr=!b.isConnected&&v.paused;ms=null;v.src=celek;if(t)v.addEventListener('loadedmetadata',()=>{v.currentTime=t},{once:true});if(!hr)go()};
+  const maData=()=>{const t=v.currentTime,B=v.buffered;for(let i=0;i<B.length;i++)if(t>=B.start(i)-.3&&t<B.end(i)-.05)return true;return v.duration&&t>=v.duration-.3};
+  let potiz=false;
+  v.addEventListener('loadeddata',show);v.addEventListener('playing',()=>{show();if(ok())n.textContent=''});
+  v.onerror=()=>{if(!ok()||!v.getAttribute('src'))return;if(!zeCelku){potiz=true;ms=null;naCelek();return}v.remove();b.remove();n.textContent='Tohle zařízení video nepřehraje. Zkus ho otevřít na Disku.'};
+  if(fVid.has(id)){celek=fVid.get(id);naCelek();return}
+  const MS=window.ManagedMediaSource||window.MediaSource;let msOpen=null,msUrl='';
+  if(MS){try{ms=new MS();msOpen=new Promise(r=>ms.addEventListener('sourceopen',r,{once:true}));msUrl=URL.createObjectURL(ms);v.src=msUrl;go()}catch(e){ms=null}}
+  try{
+    const e0='id='+encodeURIComponent(id),a=await fVPart(e0+'&o=0&l='+V_PRVNI,run);if(!ok())return;
+    if(a.c>(a.k?500:200)*1048576)throw new Error('velke');
+    const parts=[a.u],krok=a.k===undefined?a.n:V_DALSI,todo=[];for(let o=a.u.length,i=1;o<a.c;o+=krok,i++)todo.push([i,o]);const N=todo.length+1;let got=a.u.length;
+    const mb=Math.max(1,Math.round(a.c/1048576));
+    const pr=()=>{if(b.isConnected){b.textContent=Math.min(99,Math.round(got/a.c*100))+' %';n.textContent=(a.k?'Stahuji video, ':'Stahuji velký originál, ')+mb+' MB'}};
+    const H=a.k&&ms?fVHead(a.u):null,mime=H&&H.mime.find(m=>MS.isTypeSupported(m));
+    let krm=()=>{};
+    if(mime){b.textContent='Spouštím…';(async()=>{await msOpen;if(!ok()||!ms)return;const m=ms,sb=m.addSourceBuffer(mime);let i=0,busy=false;
+        krm=()=>{if(!ok()||ms!==m||busy||m.readyState!=='open')return;
+          if(i>=N){if(!sb.updating){busy=true;try{m.endOfStream()}catch(e){}}return}
+          if(!parts[i])return;const B=v.buffered;if(B.length&&B.end(B.length-1)-v.currentTime>V_NAPRED)return;
+          try{busy=true;sb.appendBuffer(parts[i]);i++}catch(e){busy=false;if(e.name!=='QuotaExceededError'){potiz=true;naCelek()}}};
+        sb.addEventListener('updateend',()=>{busy=false;if(ms!==m||m.readyState!=='open')return;if(i===1&&!(m.duration>=H.dur)||m.duration===Infinity)try{m.duration=H.dur}catch(e){}krm()});
+        const hlidej=()=>{krm();if(celek&&!maData())setTimeout(()=>{if(ok()&&ms===m&&celek&&!maData()&&(i>=N||potiz))naCelek()},1200)};
+        v.addEventListener('timeupdate',krm);v.addEventListener('waiting',hlidej);v.addEventListener('seeking',hlidej);
+        krm()})().catch(()=>{potiz=true;ms=null;naCelek()})}
+    else{ms=null;pr()}
+    await Promise.all([0,1,2].map(async()=>{while(todo.length){const [i,o]=todo.shift();const p=await fVPart(e0+'&o='+o+(a.k===undefined?'':'&l='+krok+'&k='+a.k),run);if(!ok())return;parts[i]=p.u;got+=p.u.length;if(!mime||potiz)pr();krm()}}));
+    if(!ok())return;if(got!==a.c)throw new Error('neúplné');
+    celek=URL.createObjectURL(new Blob(parts,{type:'video/mp4'}));fVid.set(id,celek);if(fVid.size>2){const k=fVid.keys().next().value;URL.revokeObjectURL(fVid.get(k));fVid.delete(k)}
+    if(!mime||potiz||!ms)naCelek();else{krm();setTimeout(()=>{if(ok()&&b.isConnected)naCelek()},6000)}}
+  catch(e){if(!ok())return;fStop();if(!b.isConnected)P.append(b);b.disabled=false;b.textContent='▶ Přehrát';n.textContent=e.message==='velke'?'Video je moc velké, otevři ho na Disku':e.message==='stara'?'Chybí nová verze spojky (7)':navigator.onLine===false?'Vypadl signál, zkus to znovu':'Video se nenačetlo, zkus to znovu'}}
+$('fPic').addEventListener('click',e=>{const x=fL[fi];if(x&&x[5]&&x[1]&&$('fPlay')&&e.target.tagName!=='VIDEO')fPlay(x)});
 function fStep(s){if(fi<0||fi+s<0||fi+s>=fL.length)return;fi+=s;fDraw()}
 async function fLoadBig(id){if(fBig.has(id))return fBig.get(id);const j=await fApi('action=foto&id='+encodeURIComponent(id));const u='data:'+j.t+';base64,'+j.d;fBig.set(id,u);if(fBig.size>12)fBig.delete(fBig.keys().next().value);return u}
 function fDraw(){const x=fL[fi];if(!x)return;fStop();const id=x[1],d=x[2].slice(0,10);$('fDlg').scrollTop=0;
