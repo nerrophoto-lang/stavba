@@ -58,7 +58,7 @@ nav.tabs button.on{opacity:1;box-shadow:inset 0 3px 0 var(--acc)}
 #keyDlg>div,.dlg>div{background:var(--bg);color:var(--ink);border-radius:16px;padding:20px;max-width:420px;width:100%}
 #keyDlg h3,.dlg h3{font-size:22px;margin-bottom:8px}#keyMsg{color:var(--bad);font-weight:600;min-height:1.2em}</style>
 <header><div class="wrap"><h1>Moje stavba<button id="settings" aria-label="Nastavení" title=""><svg viewBox="-.5 0 15.4 6.1" aria-hidden="true"><path fill="currentColor" d="M0 6V3.42L-.35 3.55 3.26.34 7.04 2.99 10.88 1.2 14.75 3.02H14.42V6Z"/></svg></button></h1><div style="text-align:end"><div id="sync">Načítám data…</div></div></div></header>
-<div id="menuDlg" class="hide dlg"><div><h3>Nastavení</h3><div style="display:grid;gap:10px;margin-top:12px"><button class="btn pri" id="mEtapy">Etapy a činnosti</button><button class="btn" id="mTheme">Vzhled: světlý</button><button class="btn" id="mKey">Tajný klíč</button><button class="btn" id="mClose">Zavřít</button></div><p class="small mute" style="margin:12px 0 0;text-align:center">Verze aplikace 9</p></div></div>
+<div id="menuDlg" class="hide dlg"><div><h3>Nastavení</h3><div style="display:grid;gap:10px;margin-top:12px"><button class="btn pri" id="mEtapy">Etapy a činnosti</button><button class="btn" id="mTheme">Vzhled: světlý</button><button class="btn" id="mKey">Tajný klíč</button><button class="btn" id="mClose">Zavřít</button></div><p class="small mute" style="margin:12px 0 0;text-align:center">Verze aplikace 10</p></div></div>
 <div id="moveDlg" class="hide dlg"><div><h3 id="mvT">Přesunout záznamy</h3><p id="mvP"></p><label>Do etapy</label><select id="mvE"></select><label id="mvCL" style="margin-top:10px;display:block">Do činnosti</label><select id="mvC"></select><p class="small mute" id="mvN"></p><div class="cfoot"><button class="btn" id="mvNo">Zrušit</button><button class="btn pri" id="mvOk">Přesunout a smazat</button></div></div></div>
 <div id="keyDlg" class="hide"><div><h3>Připojení k tabulce</h3><p class="mute">Zadej svůj tajný klíč. Stačí jednou na každém zařízení.</p>
 <label for="keyIn">Tajný klíč</label><input id="keyIn" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="xxxxx-xxxxx-xxxxx-xxxxx-xxxxx">
@@ -240,6 +240,8 @@ nav.tabs button.on{opacity:1;box-shadow:inset 0 3px 0 var(--acc)}
 #fTop span{font-size:14px;font-variant-numeric:tabular-nums}#fTop div{display:flex;gap:6px}
 #fPic{background:#101214;height:62vh;height:62dvh;display:grid;place-items:center;position:relative;color:#d8d5cf;touch-action:pan-y pinch-zoom}
 #fPic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#fPic video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#101214;z-index:1}
+#fPlay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1;min-width:88px;min-height:56px;padding:0 22px;border:2px solid #fff;border-radius:999px;background:rgba(0,0,0,.7);color:#fff;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
 #fPic i{position:absolute;right:10px;bottom:10px;font-style:normal;font-size:12px;background:rgba(0,0,0,.65);color:#fff;border-radius:999px;padding:4px 10px}
 #fMeta{padding-top:14px}#fMeta h3{font-size:21px;margin-bottom:2px}#fMeta .w{display:block;font-size:14px;color:var(--mute)}
 .fz{display:flex;gap:8px;align-items:flex-end;margin:12px 0}.fz>div{flex:1}.fz .btn{flex:0 0 auto}
@@ -830,26 +832,45 @@ function fStrip(datum){const a=(FD[datum]||[]).filter(x=>MINI.has(x[1]));if(!a.l
 /* prohlížeč */
 let fL=[],fBack=null;
 function fShow(list,c){fL=list;fi=Math.max(0,list.findIndex(x=>x[0]===c));fBack=document.activeElement;$('fDlg').classList.remove('hide');document.body.style.overflow='hidden';fDraw();$('fClose').focus()}
-function fHide(){$('fDlg').classList.add('hide');document.body.style.overflow='';$('fPic').innerHTML='';fi=-1;if(fBack&&fBack.isConnected)fBack.focus({preventScroll:true})}
+function fHide(){$('fDlg').classList.add('hide');document.body.style.overflow='';fStop();$('fPic').innerHTML='';fi=-1;if(fBack&&fBack.isConnected)fBack.focus({preventScroll:true})}
+// video se stáhne po částech přes spojku, přehraje se přímo tady a nic se neukládá natrvalo
+const V_MAX=200*1048576,fVid=new Map();let fVRun=0;
+function fStop(){fVRun++;const v=$('fPic').querySelector('video');if(v){v.pause();v.removeAttribute('src');v.load()}}
+const b64b=t=>{const b=atob(t),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
+async function fVPart(id,o,run){for(let n=0;;n++){if(run!==fVRun)throw new Error('stop');try{const j=await fApi('action=video&id='+encodeURIComponent(id)+'&o='+o);if(typeof j.d!=='string')throw new Error('stara');return {b:new Blob([b64b(j.d)]),n:j.n,c:j.c}}catch(e){if(n>=2||e.message==='stara'||e.message==='nokey')throw e;await new Promise(r=>setTimeout(r,1000*(n+1)))}}}
+async function fVLoad(id,run,say){if(fVid.has(id))return fVid.get(id);
+  const a=await fVPart(id,0,run);if(a.c>V_MAX)throw new Error('velke');
+  const parts=[a.b],todo=[];for(let o=a.n,i=1;o<a.c;o+=a.n,i++)todo.push([i,o]);let got=a.b.size;const pr=()=>say(Math.min(99,Math.round(got/a.c*100)),a.c);pr();
+  await Promise.all([0,1,2].map(async()=>{while(todo.length){const [i,o]=todo.shift();const p=await fVPart(id,o,run);parts[i]=p.b;got+=p.b.size;if(run===fVRun)pr()}}));
+  if(run!==fVRun)throw new Error('stop');if(got!==a.c)throw new Error('neúplné');
+  const u=URL.createObjectURL(new Blob(parts,{type:'video/mp4'}));fVid.set(id,u);if(fVid.size>2){const k=fVid.keys().next().value;URL.revokeObjectURL(fVid.get(k));fVid.delete(k)}return u}
+async function fPlay(x){const P=$('fPic'),b=$('fPlay');if(!b||b.disabled)return;const id=x[1];let n=P.querySelector('i');if(!n){n=document.createElement('i');P.append(n)}
+  if(navigator.onLine===false&&!fVid.has(id)){n.textContent='Video potřebuje signál';return}
+  const run=++fVRun;b.disabled=true;b.textContent='Načítám…';n.textContent='';
+  try{const u=await fVLoad(id,run,(p,c)=>{b.textContent=p+' %';n.textContent='Stahuji video, '+Math.max(1,Math.round(c/1048576))+' MB'});if(run!==fVRun)return;
+    const v=document.createElement('video');v.controls=true;v.playsInline=true;v.setAttribute('playsinline','');v.onerror=()=>{if(run!==fVRun)return;v.remove();b.remove();n.textContent='Tohle zařízení video nepřehraje. Zkus ho otevřít na Disku.'};
+    v.src=u;P.append(v);b.remove();n.textContent='';v.play().catch(()=>{})}
+  catch(e){if(run!==fVRun)return;fVRun++;b.disabled=false;b.textContent='▶ Přehrát';n.textContent=e.message==='velke'?'Video je moc velké, otevři ho na Disku':e.message==='stara'?'Chybí nová verze spojky (6)':navigator.onLine===false?'Vypadl signál, zkus to znovu':'Video se nenačetlo, zkus to znovu'}}
+$('fPic').addEventListener('click',e=>{if(e.target.id==='fPlay'&&fL[fi])fPlay(fL[fi])});
 function fStep(s){if(fi<0||fi+s<0||fi+s>=fL.length)return;fi+=s;fDraw()}
 async function fLoadBig(id){if(fBig.has(id))return fBig.get(id);const j=await fApi('action=foto&id='+encodeURIComponent(id));const u='data:'+j.t+';base64,'+j.d;fBig.set(id,u);if(fBig.size>12)fBig.delete(fBig.keys().next().value);return u}
-function fDraw(){const x=fL[fi];if(!x)return;const id=x[1],d=x[2].slice(0,10);$('fDlg').scrollTop=0;
+function fDraw(){const x=fL[fi];if(!x)return;fStop();const id=x[1],d=x[2].slice(0,10);$('fDlg').scrollTop=0;
   $('fPos').textContent=(fi+1)+' z '+fL.length;$('fPrev').disabled=!fi;$('fNext').disabled=fi>=fL.length-1;
-  const P=$('fPic');P.innerHTML=`<span>${x[5]?'Video':'Načítám…'}</span>`;const same=()=>fi>=0&&fL[fi]===x;
+  const P=$('fPic');P.innerHTML=x[5]?(id?'<button id="fPlay">▶ Přehrát</button>':'<span>Video</span>'):'<span>Načítám…</span>';const same=()=>fi>=0&&fL[fi]===x;
   const put=(u,big)=>{const i=new Image();i.alt=(ZN[x[3]]||'Fotka')+(d?', '+fmtD(d):'');i.src=u;i.dataset.big=big?1:'';const o=P.querySelector('img');if(o)o.replaceWith(i);else P.append(i)};
   const note=t=>{let n=P.querySelector('i');if(!t){n&&n.remove();return}if(!n){n=document.createElement('i');P.append(n)}n.textContent=t};
   if(id){let hotovo=false;
     if(MINI.has(id))dbGet('mini',id).then(b=>{if(b&&same()&&!hotovo)put('data:image/webp;base64,'+b)}).catch(()=>{});
     if(fBig.has(id)){hotovo=true;put(fBig.get(id),1)}
-    else if(navigator.onLine===false)note('Bez signálu jen malý náhled');
-    else{note('Načítám větší…');fLoadBig(id).then(u=>{if(same()){hotovo=true;put(u,1);note('');const y=fL[fi+1];if(y&&y[1]&&!y[5])fLoadBig(y[1]).catch(()=>{})}}).catch(()=>{if(same()){note(x[5]?'':'Větší náhled se nenačetl')}})}}
+    else if(navigator.onLine===false)note(x[5]?'Video potřebuje signál':'Bez signálu jen malý náhled');
+    else{if(!x[5])note('Načítám větší…');fLoadBig(id).then(u=>{if(same()){hotovo=true;put(u,1);if(!x[5])note('');const y=fL[fi+1];if(y&&y[1]&&!y[5])fLoadBig(y[1]).catch(()=>{})}}).catch(()=>{if(same()){if(!x[5])note('Větší náhled se nenačetl')}})}}
   fMeta(x)}
 function fMeta(x){const id=x[1],d=x[2].slice(0,10),R=d?D.c.filter(c=>c.datum===d).sort((a,b)=>(tMin(a.prijezd)||0)-(tMin(b.prijezd)||0)):[];
   const zs=Object.keys(ZN);
   $('fMeta').innerHTML=`<h3>${d?esc(fmtD(d)+' · '+x[2].slice(11).replace(/^0/,'')):'Bez data'}</h3>${d?wLine(d):''}
 <div class="fz"><div><label for="fZ">${x[4]&&x[3]?'Místnost (jen odhad, zkontroluj ji)':'Místnost'}</label><select id="fZ">${x[3]?'':'<option value="">Vyber místnost</option>'}${zs.map(z=>`<option value="${z}"${z===x[3]?' selected':''}>${esc(ZN[z])}</option>`).join('')}<option value="vyradit">Nezobrazovat v aplikaci</option></select></div>${x[4]&&x[3]?'<button class="btn pri" id="fOk">Sedí</button>':''}</div>
 ${R.map(c=>`<div class="fw"><b>${esc(c.prubeh)} <span class="mute small">· ${esc(c.etapa)}</span></b><span class="small mute">${esc(c.prijezd+'–'+c.odjezd+' · '+hh(c.celkem)+' · '+c.stavebnici)}</span><p>${esc(cistaPozn(c.poznamka))}</p></div>`).join('')||'<p class="mute fw">K tomuto dni není žádný záznam práce.</p>'}
-${id?`<a class="btn fl" target="_blank" rel="noopener" href="https://drive.google.com/file/d/${encodeURIComponent(id)}/view">${x[5]?'Přehrát video na Disku':'Otevřít originál na Disku'}</a>`:'<p class="mute">Tento soubor se na Disku ještě rozbaluje. Půjde otevřít, až bude hotový.</p>'}`;
+${id?`<a class="btn fl" target="_blank" rel="noopener" href="https://drive.google.com/file/d/${encodeURIComponent(id)}/view">${x[5]?'Otevřít video na Disku':'Otevřít originál na Disku'}</a>`:'<p class="mute">Tento soubor se na Disku ještě rozbaluje. Půjde otevřít, až bude hotový.</p>'}`;
   $('fZ').onchange=e=>{const z=e.target.value;if(!z)return;if(z==='vyradit'&&!confirm('Fotka z aplikace zmizí. Na Disku zůstane a vrátit ji jde v tabulce, v listu Fotky. Pokračovat?')){e.target.value=x[3];return}fSave(x,z)};
   if($('fOk'))$('fOk').onclick=()=>fSave(x,x[3])}
 async function fSave(x,z){if(navigator.onLine===false){toast('Změna místnosti potřebuje signál');fMeta(x);return}
@@ -861,8 +882,8 @@ async function fSave(x,z){if(navigator.onLine===false){toast('Změna místnosti 
     fRefresh()}
   catch(e){toast('Nepovedlo se uložit: '+e.message);if(fL[fi]===x)fMeta(x)}}
 $('fClose').onclick=fHide;$('fPrev').onclick=()=>fStep(-1);$('fNext').onclick=()=>fStep(1);
-document.addEventListener('keydown',e=>{if(fi<0||e.target.tagName==='SELECT')return;if(e.key==='Escape')fHide();if(e.key==='ArrowLeft')fStep(-1);if(e.key==='ArrowRight')fStep(1)});
-(()=>{let x0=null,y0=0;const P=$('fPic');P.addEventListener('touchstart',e=>{if(e.touches.length>1||(window.visualViewport&&visualViewport.scale>1.05)){x0=null;return}x0=e.touches[0].clientX;y0=e.touches[0].clientY},{passive:true});
+document.addEventListener('keydown',e=>{if(fi<0||/^(SELECT|VIDEO)$/.test(e.target.tagName))return;if(e.key==='Escape')fHide();if(e.key==='ArrowLeft')fStep(-1);if(e.key==='ArrowRight')fStep(1)});
+(()=>{let x0=null,y0=0;const P=$('fPic');P.addEventListener('touchstart',e=>{if(e.target.tagName==='VIDEO'||e.touches.length>1||(window.visualViewport&&visualViewport.scale>1.05)){x0=null;return}x0=e.touches[0].clientX;y0=e.touches[0].clientY},{passive:true});
   P.addEventListener('touchend',e=>{if(x0===null)return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;x0=null;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.4)fStep(dx<0?1:-1)},{passive:true})})();
 
 function renderAll(){if(!$('v-fotky').classList.contains('hide'))renderFotky();if(!$('v-prehled').classList.contains('hide'))renderStats();if(!$('v-zaznamy').classList.contains('hide'))renderRecs()}
