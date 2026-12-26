@@ -596,7 +596,7 @@ $('mTheme').onclick=()=>{const t=document.documentElement.dataset.theme==='dark'
   document.querySelector('meta[name=theme-color]').content=t==='dark'?'#0e0f11':'#23272d';themeLbl();if(!$('v-prehled').classList.contains('hide'))renderStats()};
 
 /* ---------- tabs ---------- */
-function show(v){['zapis','prehled','fotky','zaznamy','etapy'].forEach(x=>$('v-'+x).classList.toggle('hide',x!==v));document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='prehled')renderStats();if(v==='zaznamy')renderRecs();scrollTo(0,0);if(v==='fotky'){renderFotky();if(fPacks)fMinis();else loadFotky()}}
+function show(v){['zapis','prehled','fotky','zaznamy','etapy'].forEach(x=>$('v-'+x).classList.toggle('hide',x!==v));document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='prehled')renderStats();if(v==='zaznamy')renderRecs();scrollTo(0,0);if(v==='fotky'){renderFotky();if(fPacks&&Date.now()-fCheck<20000)fMinis();else loadFotky()}}
 document.querySelector('nav.tabs').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)};
 
 /* ---------- stats ---------- */
@@ -784,15 +784,17 @@ async function dbGet(s,k){const d=await db();return new Promise((ok,no)=>{const 
 async function dbKeys(s){const d=await db();return new Promise((ok,no)=>{const r=d.transaction(s).objectStore(s).getAllKeys();r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function dbPut(s,o){const d=await db();return new Promise((ok,no)=>{const t=d.transaction(s,'readwrite'),st=t.objectStore(s);Object.entries(o).forEach(([k,v])=>st.put(v,k));t.oncomplete=()=>ok();t.onerror=t.onabort=()=>no(t.error)})}
 async function fApi(q){const key=getKey();if(!key)throw new Error('nokey');const r=await fetch(API+'?key='+encodeURIComponent(key)+'&'+q,{redirect:'follow'});const j=await r.json();if(!j.ok)throw new Error(j.error||'chyba');return j}
-function fSetup(list){F=list;FD={};F.forEach(x=>{const d=x[2].slice(0,10);if(d)(FD[d]=FD[d]||[]).push(x)});Object.values(FD).forEach(a=>a.sort((p,q)=>p[2].localeCompare(q[2])||p[0]-q[0]))}
+function fSetup(list){const st=new Map(F.map(x=>[x[0],x]));F=list.map(x=>{const o=st.get(x[0]);if(!o)return x;x.forEach((h,i)=>{o[i]=h});return o});FD={};F.forEach(x=>{const d=x[2].slice(0,10);if(d)(FD[d]=FD[d]||[]).push(x)});Object.values(FD).forEach(a=>a.sort((p,q)=>p[2].localeCompare(q[2])||p[0]-q[0]))}
 const mSrc=b=>'data:image/'+(b.startsWith('/9j/')?'jpeg':b.startsWith('iVBOR')?'png':'webp')+';base64,'+b;
 const fOpen=v=>!$('v-'+v).classList.contains('hide');
 function fRefresh(){if(fOpen('fotky'))renderFotky();if(fOpen('zaznamy'))renderRecs()}
 const fReady=(async()=>{try{const l=await dbGet('kv','seznam');if(l&&!F.length)fSetup(l);(await dbKeys('mini')).forEach(k=>MINI.add(k));fRefresh()}catch(e){}})();
-let fPacks=null;
-async function loadFotky(){if(!getKey()||navigator.onLine===false)return;await fReady;
+let fPacks=null,fCheck=0,fNaDisku=false,fLoad=null;
+// víc žádostí naráz se spojí do jedné
+function loadFotky(){return fLoad||(fLoad=fNacti().finally(()=>{fLoad=null}))}
+async function fNacti(){if(!getKey()||navigator.onLine===false)return;await fReady;
   try{const j=await fApi('action=fotky');if(!Array.isArray(j.f)){fMsg='Fotky ještě nejsou zapnuté. Chybí nová verze spojky (5).';fInfo();return}
-    fMsg='';fSetup(j.f);fPacks=j.m||[];if(j.u)ls.set('stavba-nove',j.u);fNoveUi();dbPut('kv',{seznam:j.f}).catch(()=>{});fRefresh();if(fOpen('fotky'))fMinis()}
+    if(!fBusy)fMsg='';fCheck=Date.now();fSetup(j.f);fPryc();fPacks=j.m||[];if(j.u)ls.set('stavba-nove',j.u);fNoveUi();dbPut('kv',{seznam:j.f}).catch(()=>{});fRefresh();if(fOpen('fotky'))fMinis()}
   catch(e){fMsg='Seznam fotek se nepodařilo načíst'+(F.length?', zobrazuji uložený.':'.');fInfo()}}
 // miniatury se stahují po balíčcích, hotové balíčky si telefon pamatuje a příště pokračuje dalším
 async function fMinis(){if(fBusy||!fPacks||navigator.onLine===false)return;fBusy=true;
@@ -844,6 +846,14 @@ function fStrip(datum){const a=(FD[datum]||[]).filter(x=>MINI.has(x[1]));if(!a.l
   return `<span class="fs">${w.map(x=>ft(x)).join('')}${w.length<a.length?`<button class="ft more" data-foto="${a[n][0]}" aria-label="Další fotky">+${a.length-n}</button>`:''}</span>`}
 /* prohlížeč */
 let fL=[],fBack=null;
+// co mezitím zmizelo ze seznamu (koš na Disku), zmizí i z otevřeného prohlížeče
+function fPryc(){if(fi<0)return;const je=new Set(F),ted=fL[fi],n=fL.filter(x=>je.has(x));if(n.length===fL.length)return;
+  const pred=fL.slice(0,fi).filter(x=>je.has(x)).length;fL=n;if(!n.length){fHide();toast('Smazáno i z aplikace');return}
+  fi=Math.min(pred,n.length-1);if(je.has(ted)){$('fPos').textContent=(fi+1)+' z '+n.length;$('fPrev').disabled=!fi;$('fNext').disabled=fi>=n.length-1}else{fDraw();toast('Smazáno i z aplikace')}}
+// po návratu z Disku se seznam hned zkontroluje a za chvíli ještě jednou, kdyby se Disk opozdil
+function fZpet(){if(document.hidden||!fNaDisku)return;fNaDisku=false;loadFotky();setTimeout(loadFotky,12000)}
+$('fMeta').addEventListener('click',e=>{if(e.target.closest('a[href^="https://drive.google.com/file/"]'))fNaDisku=true});
+document.addEventListener('visibilitychange',fZpet);addEventListener('focus',fZpet);document.addEventListener('pointerdown',fZpet,true);
 function fShow(list,c){fL=list;fi=Math.max(0,list.findIndex(x=>x[0]===c));fBack=document.activeElement;$('fDlg').classList.remove('hide');document.body.style.overflow='hidden';fDraw();$('fClose').focus()}
 function fHide(){$('fDlg').classList.add('hide');document.body.style.overflow='';fStop();$('fPic').innerHTML='';fi=-1;if(fBack&&fBack.isConnected)fBack.focus({preventScroll:true})}
 // Video se stahuje po částech přes spojku. Zmenšené kopie (k=1) se přehrávají už během stahování, originál až celý. Do zařízení se neukládá.
